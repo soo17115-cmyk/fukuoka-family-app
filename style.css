@@ -1,0 +1,213 @@
+/* 후쿠오카 가족여행 공용 스타일 (밝은 테마 · 큰 글씨 · 한 손 조작) */
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --ink: #111827;
+  --ink-2: #374151;
+  --muted: #5b6474;
+  --line: #d6dbe4;
+  --navy: #1b2a4a;
+  --primary: #c8102e;      /* 일본 국기 빨강 */
+  --primary-ink: #ffffff;
+  --accent: #1d4ed8;
+  --ok: #15803d;
+  --chip-on: #1b2a4a;
+  --tabbar-h: 72px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --radius: 16px;
+  --shadow: 0 4px 16px rgba(17, 24, 39, .12);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: -apple-system, "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans JP", sans-serif;
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--bg);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+img, svg, video { max-width: 100%; height: auto; }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+a { color: var(--accent); }
+h1, h2, h3 { line-height: 1.3; margin: .4em 0; }
+h2 { font-size: 1.25em; }
+h3 { font-size: 1.1em; }
+
+/* ---------- 잠금 화면 ---------- */
+#lock {
+  position: fixed; inset: 0; z-index: 1000;
+  background: var(--navy); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(16px + var(--safe-t)) 16px calc(16px + var(--safe-b));
+  overflow-y: auto;
+}
+.lock-box { width: 100%; max-width: 380px; text-align: center; }
+.lock-title { font-size: 1.5em; margin: 0 0 .3em; }
+.lock-msg { margin: 0 0 18px; font-size: 1em; opacity: .92; min-height: 1.5em; }
+.lock-msg.err { color: #ffd1d6; font-weight: 700; }
+.dots { display: flex; justify-content: center; gap: 18px; margin-bottom: 26px; }
+.dots span {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 3px solid #fff; background: transparent; transition: background .1s;
+}
+.dots span.on { background: #fff; }
+.dots.shake { animation: shake .45s; }
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-14px); }
+  40% { transform: translateX(12px); }
+  60% { transform: translateX(-9px); }
+  80% { transform: translateX(6px); }
+}
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.keypad button {
+  min-height: 72px; border: 0; border-radius: 18px;
+  background: rgba(255, 255, 255, .14); color: #fff;
+  font-size: 1.6em; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.keypad button:active { background: rgba(255, 255, 255, .32); }
+.keypad .kp-del { font-size: .85em; }
+.keypad .kp-empty { display: block; }
+
+/* ---------- 본문 · 탭 ---------- */
+#app { min-height: 100%; }
+.tab {
+  display: none;
+  padding: calc(12px + var(--safe-t)) 16px calc(var(--tabbar-h) + var(--safe-b) + 96px);
+  max-width: 640px; margin: 0 auto;
+  overflow-x: hidden; overflow-x: clip; /* 안쪽이 넘쳐도 화면 전체가 옆으로 밀리지 않게 */
+}
+.tab.active { display: block; }
+#tab-map {
+  padding: 0; max-width: none;
+  position: fixed; left: 0; right: 0; top: 0;
+  bottom: calc(var(--tabbar-h) + var(--safe-b));
+}
+#tab-map.active { display: block; }
+#map { position: absolute; inset: 0; background: #e5e7eb; }
+
+/* ---------- 하단 탭바 ---------- */
+#tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 500;
+  height: calc(var(--tabbar-h) + var(--safe-b));
+  padding-bottom: var(--safe-b);
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  background: var(--surface); border-top: 1px solid var(--line);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, .06);
+}
+#tabbar button {
+  border: 0; background: transparent; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-height: 56px; color: var(--muted); font-weight: 600; touch-action: manipulation;
+}
+#tabbar .ti { font-size: 1.35em; line-height: 1; }
+#tabbar .tl { font-size: .78em; }
+#tabbar button.on { color: var(--navy); background: #eef1f8; box-shadow: inset 0 4px 0 var(--primary); }
+
+/* ---------- 숙소로 버튼 ---------- */
+#homeBtn {
+  position: fixed; z-index: 510;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + 14px);
+  min-height: 64px; padding: 0 22px;
+  border: 0; border-radius: 32px;
+  background: var(--primary); color: var(--primary-ink);
+  font-size: 1.05em; font-weight: 800;
+  box-shadow: 0 6px 18px rgba(200, 16, 46, .35);
+  cursor: pointer; touch-action: manipulation;
+}
+#homeBtn:active { transform: scale(.97); }
+
+/* ---------- 시트 ---------- */
+#sheetWrap { position: fixed; inset: 0; z-index: 800; }
+#sheetBg { position: absolute; inset: 0; background: rgba(17, 24, 39, .45); }
+#sheet {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  max-height: 85vh; max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border-radius: 22px 22px 0 0;
+  padding: 10px 16px calc(20px + var(--safe-b));
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, .18);
+  transform: translateY(100%); transition: transform .22s ease-out;
+  max-width: 640px; margin: 0 auto;
+}
+#sheetWrap.open #sheet { transform: translateY(0); }
+#sheet .sheet-grip {
+  width: 48px; height: 6px; border-radius: 3px; background: var(--line); margin: 4px auto 10px;
+}
+#sheet .sheet-close {
+  position: sticky; top: 0; float: right; margin: -2px -4px 0 8px;
+  width: 52px; height: 52px; border: 0; border-radius: 50%;
+  background: #eef1f6; font-size: 1.2em; cursor: pointer; z-index: 2;
+}
+
+/* ---------- 토스트 ---------- */
+#toast {
+  position: fixed; left: 50%; z-index: 1100;
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + 96px);
+  transform: translateX(-50%) translateY(20px);
+  max-width: calc(100vw - 32px);
+  background: rgba(17, 24, 39, .92); color: #fff;
+  padding: 14px 20px; border-radius: 14px;
+  font-size: .95em; font-weight: 600; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------- 공용 클래스 ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 56px; padding: 10px 20px;
+  border: 2px solid var(--navy); border-radius: 14px;
+  background: var(--surface); color: var(--navy);
+  font-size: 1em; font-weight: 700; line-height: 1.25; text-align: center;
+  text-decoration: none; cursor: pointer; touch-action: manipulation;
+  max-width: 100%; white-space: normal; word-break: keep-all;
+}
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.btn.ghost { background: transparent; border-color: var(--line); color: var(--ink-2); }
+.btn.block, .row > .btn { width: 100%; }
+.btn[disabled] { opacity: .5; pointer-events: none; }
+
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 16px; margin: 0 0 14px; box-shadow: 0 1px 3px rgba(0, 0, 0, .05);
+  overflow-wrap: anywhere;
+}
+.row { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; margin: 10px 0; }
+.row > * { flex: 1 1 0; min-width: 0; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.chip {
+  min-height: 48px; padding: 8px 16px;
+  border: 2px solid var(--line); border-radius: 24px;
+  background: var(--surface); color: var(--ink-2);
+  font-size: .9em; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.chip.on { background: var(--chip-on); border-color: var(--chip-on); color: #fff; }
+
+.muted { color: var(--muted); font-size: .9em; }
+.big { font-size: 1.5em; font-weight: 800; line-height: 1.3; }
+
+input[type="text"], input[type="number"], input[type="search"], input[type="tel"], select, textarea {
+  width: 100%; min-height: 56px; padding: 10px 14px;
+  border: 2px solid var(--line); border-radius: 12px; background: #fff; font-size: 1em;
+}
+input:focus, select:focus, textarea:focus, button:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 2px;
+}
+
+/* Leaflet 버튼 크게 */
+.leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+.leaflet-container { font: inherit; font-size: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

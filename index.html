@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>후쿠오카 가족여행</title>
+<meta name="theme-color" content="#1b2a4a">
+<meta name="description" content="후쿠오카 가족여행 지도·일정·통역 도우미">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="후쿠오카">
+<meta name="application-name" content="후쿠오카">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 잠금 화면 -->
+<div id="lock" role="dialog" aria-label="비밀번호 입력">
+  <div class="lock-box">
+    <h1 class="lock-title">후쿠오카 가족여행 🇯🇵</h1>
+    <p class="lock-msg" id="lockMsg">비밀번호 4자리를 눌러 주세요</p>
+    <div class="dots" id="lockDots" aria-live="polite">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <div class="keypad" id="keypad">
+      <button type="button" data-k="1">1</button>
+      <button type="button" data-k="2">2</button>
+      <button type="button" data-k="3">3</button>
+      <button type="button" data-k="4">4</button>
+      <button type="button" data-k="5">5</button>
+      <button type="button" data-k="6">6</button>
+      <button type="button" data-k="7">7</button>
+      <button type="button" data-k="8">8</button>
+      <button type="button" data-k="9">9</button>
+      <span class="kp-empty"></span>
+      <button type="button" data-k="0">0</button>
+      <button type="button" data-k="del" class="kp-del" aria-label="지우기">⌫ 지우기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 본문 -->
+<main id="app" hidden>
+  <section id="tab-map" class="tab"><div id="map"></div></section>
+  <section id="tab-plan" class="tab"></section>
+  <section id="tab-reco" class="tab"></section>
+  <section id="tab-talk" class="tab"></section>
+  <section id="tab-tools" class="tab"></section>
+</main>
+
+<button type="button" id="homeBtn" hidden>🏠 숙소로</button>
+
+<nav id="tabbar" hidden>
+  <button type="button" data-tab="map"><span class="ti">🗺️</span><span class="tl">지도</span></button>
+  <button type="button" data-tab="plan"><span class="ti">📅</span><span class="tl">일정</span></button>
+  <button type="button" data-tab="reco"><span class="ti">🍜</span><span class="tl">추천</span></button>
+  <button type="button" data-tab="talk"><span class="ti">🗣️</span><span class="tl">통역</span></button>
+  <button type="button" data-tab="tools"><span class="ti">🧰</span><span class="tl">도구</span></button>
+</nav>
+
+<div id="sheetWrap" hidden>
+  <div id="sheetBg"></div>
+  <div id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="config.js"></script>
+<script src="data.enc.js"></script>
+<script src="js/app.js"></script>
+<script src="js/map.js"></script>
+<script src="js/talk.js"></script>
+<script src="js/tools.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>

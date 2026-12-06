@@ -1,0 +1,336 @@
+/* tools.js — 일정 탭(#tab-plan) · 추천 탭(#tab-reco) · 도구 탭(#tab-tools) */
+(function () {
+  'use strict';
+  var App = window.App = window.App || {};
+  var VERSION = 'v0 2026-12-06';
+
+  var CSS = [
+    '.fk-tools-wrap{display:flex;flex-direction:column;gap:14px;padding:12px 12px 120px}',
+    '.fk-tools-h{font-size:22px;font-weight:800;margin:4px 0}',
+    '.fk-tools-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}',
+    '.fk-tools-row .btn{flex:1 1 130px}',
+    '.fk-tools-days{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}',
+    '.fk-tools-days .btn{min-width:0;white-space:normal;word-break:keep-all;min-height:64px;font-size:17px;padding:4px 2px;line-height:1.2}',
+    '.fk-tools-days .btn.on{background:#1565c0;color:#fff;border-color:#1565c0}',
+    '.fk-tools-time{font-size:30px;font-weight:800;color:#1565c0;line-height:1.1}',
+    '.fk-tools-title{font-size:22px;font-weight:800;margin-top:2px}',
+    '.fk-tools-note{font-size:18px;color:#555;margin-top:4px;white-space:pre-wrap}',
+    '.fk-tools-ja{font-size:18px;color:#333;margin-top:2px}',
+    '.fk-tools-flight{background:#e3f2fd;border-radius:12px;padding:10px 12px;font-size:19px;font-weight:700}',
+    '.fk-tools-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    '.fk-tools-seg .btn{min-height:60px;font-size:21px}',
+    '.fk-tools-seg .btn.on{background:#1565c0;color:#fff;border-color:#1565c0}',
+    '.fk-tools-chips{flex-wrap:wrap;padding-bottom:4px}', /* 옆으로 숨은 칩은 못 찾으므로 줄바꿈 */
+    '.fk-tools-dist{font-size:18px;font-weight:700;color:#2e7d32}',
+    '.fk-tools-kid{display:inline-block;background:#fff3e0;border-radius:8px;padding:0 6px;font-size:16px;margin-left:6px}',
+    '.fk-tools-meta{font-size:17px;color:#444;margin-top:4px}',
+    '.fk-tools-calc input{width:100%;box-sizing:border-box;font-size:34px;font-weight:800;padding:8px 10px;border:2px solid #999;border-radius:12px;text-align:right}',
+    '.fk-tools-calc label{display:block;font-size:18px;margin:10px 0 4px}',
+    '.fk-tools-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}',
+    '.fk-tools-quick .btn{min-height:52px;font-size:18px}',
+    '.fk-tools-rate{display:flex;align-items:center;gap:8px;font-size:18px;margin-top:12px}',
+    '.fk-tools-rate input{width:110px;font-size:22px;padding:6px;border:2px solid #999;border-radius:10px;text-align:right}',
+    '.fk-tools-em{display:flex;flex-direction:column;gap:8px}',
+    '.fk-tools-em a{display:flex;flex-wrap:wrap;gap:2px 10px;justify-content:space-between;align-items:center;min-height:64px;padding:8px 16px;border-radius:14px;color:#fff;font-size:21px;font-weight:800;text-decoration:none;background:#ef6c00}',
+    '.fk-tools-em a.red{background:#c62828}',
+    '.fk-tools-em a span{font-size:19px;font-weight:700;white-space:nowrap;margin-left:auto}', /* 번호는 한 줄로 */
+    '.fk-tools-help{font-size:17px;background:#ffebee;border-radius:12px;padding:10px;margin-top:10px;line-height:1.5}',
+    '.fk-tools-ol{font-size:18px;line-height:1.55;padding-left:22px;margin:4px 0}'
+  ].join('\n');
+
+  function esc(s) {
+    if (App.esc) return App.esc(s);
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(m) { if (App.toast) App.toast(m); }
+  function D() { return App.data || {}; }
+  function hasLoc(p) { return p && isFinite(+p.lat) && isFinite(+p.lng) && (+p.lat !== 0 || +p.lng !== 0); }
+  function dist(a, b) {
+    if (App.dist) return App.dist(a, b);
+    var R = 6371000, r = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function fmtDist(m) { return App.fmtDist ? App.fmtDist(m) : (m < 1000 ? Math.round(m) + 'm' : (m / 1000).toFixed(1) + 'km'); }
+  function walkMin(m) { return App.walkMin ? App.walkMin(m) : Math.max(1, Math.round(m / 70)); }
+  function telHref(p) { return 'tel:' + String(p || '').replace(/[^\d+]/g, ''); }
+  function goTo(p) {
+    if (typeof App.goTo === 'function') App.goTo(p);
+    else if (hasLoc(p)) window.open('https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '&travelmode=walking', '_blank');
+    else toast('지도를 아직 못 불러왔어요');
+  }
+  function showTaxi(p) {
+    if (typeof App.showTaxi === 'function') { App.showTaxi(p); return; }
+    var el = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;background:#fff;color:#000;z-index:9999;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center';
+    el.innerHTML = '<div style="font-size:30px;font-weight:800">ここまでお願いします</div>' +
+      '<div style="font-size:40px;font-weight:800;margin-top:20px">' + esc(p.nameJa || p.name) + '</div>' +
+      '<div style="font-size:28px;margin-top:12px">' + esc(p.addrJa || '') + '</div>' +
+      '<button class="btn primary big" type="button" style="margin-top:28px;min-width:200px">닫기</button>';
+    el.querySelector('button').onclick = function () { el.remove(); };
+    document.body.appendChild(el);
+  }
+  function injectCss() {
+    if (document.getElementById('fk-tools-css')) return;
+    var st = document.createElement('style');
+    st.id = 'fk-tools-css';
+    st.textContent = CSS;
+    document.head.appendChild(st);
+  }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /* 장소 버튼에 쓰는 공용: 버튼 data-place 인덱스 → 객체 */
+  var placeReg = [];
+  function regPlace(p) { placeReg.push(p); return placeReg.length - 1; }
+  function placeBtns(p, goLabel) {
+    var i = regPlace(p);
+    return '<div class="fk-tools-row"><button class="btn primary" type="button" data-go="' + i + '">🧭 ' + esc(goLabel || '길 안내') + '</button>' +
+      '<button class="btn" type="button" data-taxi="' + i + '">🚕 택시</button></div>';
+  }
+  function bindPlaces(root) {
+    root.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { goTo(placeReg[+b.getAttribute('data-go')]); }; });
+    root.querySelectorAll('[data-taxi]').forEach(function (b) { b.onclick = function () { showTaxi(placeReg[+b.getAttribute('data-taxi')]); }; });
+  }
+
+  function hotelCard(withTaxiBig) {
+    var ht = D().hotel;
+    if (!ht) return '';
+    var i = regPlace(ht);
+    return '<div class="card"><div class="fk-tools-h">🏨 ' + esc(ht.name) + '</div>' +
+      '<div class="fk-tools-ja" lang="ja">' + esc(ht.nameJa) + '</div>' +
+      '<div class="fk-tools-ja" lang="ja">' + esc(ht.addrJa) + '</div>' +
+      '<div class="fk-tools-meta">체크인 ' + esc(ht.checkin || '') + ' · 체크아웃 ' + esc(ht.checkout || '') + '</div>' +
+      '<div class="fk-tools-row">' +
+      (ht.phone ? '<a class="btn" href="' + esc(telHref(ht.phone)) + '">📞 호스트 전화</a>' : '') +
+      '<button class="btn primary" type="button" data-go="' + i + '">🧭 길 안내</button></div>' +
+      (withTaxiBig ? '<div class="fk-tools-row"><button class="btn big" type="button" data-taxi="' + i + '">🚕 택시 기사에게 보여주기</button></div>' : '') +
+      '</div>';
+  }
+
+  /* ---------------- 일정 ---------------- */
+  var planDay = null;
+  function renderPlan() {
+    var root = document.getElementById('tab-plan');
+    if (!root) return;
+    var days = D().days || [];
+    if (planDay == null) {
+      var t = todayStr(), idx = 0;
+      days.forEach(function (d, i) { if (d.date === t) idx = i; });
+      planDay = idx;
+    }
+    var h = '<div class="fk-tools-wrap">' + hotelCard(false);
+    h += '<div class="fk-tools-days">';
+    days.forEach(function (d, i) {
+      h += '<button class="btn' + (i === planDay ? ' on' : '') + '" type="button" data-day="' + i + '">' + esc(d.label || d.date) + '</button>';
+    });
+    h += '</div>';
+    var day = days[planDay];
+    if (day) {
+      h += '<div class="fk-tools-h">' + esc(day.label || day.date) + ' ' + esc(day.title || '') + '</div>';
+      (D().flights || []).forEach(function (f) {
+        if (f.date === day.date) h += '<div class="fk-tools-flight">✈️ ' + esc(f.text) + '</div>';
+      });
+      (day.items || []).forEach(function (it) {
+        h += '<div class="card"><div class="fk-tools-time">' + esc(it.time || '') + '</div>' +
+          '<div class="fk-tools-title">' + esc(it.title || '') + '</div>' +
+          (it.note ? '<div class="fk-tools-note">' + esc(it.note) + '</div>' : '') +
+          (hasLoc(it.place) ? '<div class="fk-tools-ja" lang="ja">' + esc(it.place.nameJa || it.place.name || '') + '</div>' + placeBtns(it.place) : '') +
+          '</div>';
+      });
+      if (!(day.items || []).length) h += '<div class="muted">이 날 일정이 비어 있어요.</div>';
+    } else {
+      h += '<div class="muted">일정이 아직 없어요.</div>';
+    }
+    h += '</div>';
+    root.innerHTML = h;
+    root.querySelectorAll('[data-day]').forEach(function (b) {
+      b.onclick = function () { planDay = +b.getAttribute('data-day'); renderPlan(); };
+    });
+    bindPlaces(root);
+  }
+
+  /* ---------------- 추천 ---------------- */
+  var FOOD_CATS = ['라멘', '모츠나베', '야타이', '스시', '야키토리', '멘타이코', '디저트', '아이 좋아하는 곳'];
+  var SIGHT_CATS = ['온천', '아이들', '쇼핑', '야경', '신사', '비 오는 날', '근교 당일치기'];
+  var recoType = 'food', recoCat = '전체', lastSort = 0;
+
+  function renderReco() {
+    var root = document.getElementById('tab-reco');
+    if (!root) return;
+    lastSort = Date.now();
+    var all = (D().places || []).filter(function (p) { return (p.type || 'food') === recoType; });
+    var cats = (recoType === 'food' ? FOOD_CATS : SIGHT_CATS).slice();
+    all.forEach(function (p) { (p.cats || []).forEach(function (c) { if (cats.indexOf(c) < 0) cats.push(c); }); });
+    var list = recoCat === '전체' ? all : all.filter(function (p) {
+      if ((p.cats || []).indexOf(recoCat) >= 0) return true;
+      return (recoCat === '아이 좋아하는 곳' || recoCat === '아이들') && p.kids;
+    });
+
+    var base = null, baseNote = '';
+    if (App.pos && hasLoc(App.pos)) base = App.pos;
+    else if (hasLoc(D().hotel)) { base = D().hotel; baseNote = '지금 위치를 몰라서 숙소 기준 거리예요.'; }
+    var rows = list.map(function (p) { return { p: p, d: base && hasLoc(p) ? dist(base, p) : Infinity }; });
+    rows.sort(function (a, b) { return a.d - b.d; });
+
+    var h = '<div class="fk-tools-wrap"><div class="fk-tools-seg">' +
+      '<button class="btn' + (recoType === 'food' ? ' on' : '') + '" type="button" data-type="food">🍜 맛집</button>' +
+      '<button class="btn' + (recoType === 'sight' ? ' on' : '') + '" type="button" data-type="sight">🗺️ 여행지</button></div>';
+    h += '<div class="chips fk-tools-chips">';
+    ['전체'].concat(cats).forEach(function (c) {
+      h += '<button class="chip' + (c === recoCat ? ' on' : '') + '" type="button" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+    });
+    h += '</div>';
+    if (baseNote) h += '<div class="muted fk-tools-nopos" style="font-size:15px">' + esc(baseNote) + '</div>';
+    rows.forEach(function (r) {
+      var p = r.p;
+      h += '<div class="card fk-tools-place">' +
+        '<div class="fk-tools-title">' + esc(p.name) + (p.kids ? '<span class="fk-tools-kid">👶 아이 좋아함</span>' : '') + '</div>' +
+        '<div class="fk-tools-ja" lang="ja">' + esc(p.nameJa || '') + '</div>' +
+        (isFinite(r.d) ? '<div class="fk-tools-dist">' + esc(fmtDist(r.d)) + ' · 걸어서 ' + walkMin(r.d) + '분</div>' : '') +
+        (p.desc ? '<div class="fk-tools-note">' + esc(p.desc) + '</div>' : '') +
+        (p.menu ? '<div class="fk-tools-meta">🍽️ ' + esc(p.menu) + '</div>' : '') +
+        (p.price ? '<div class="fk-tools-meta">💴 ' + esc(p.price) + '</div>' : '') +
+        (p.hours ? '<div class="fk-tools-meta">🕒 ' + esc(p.hours) + '</div>' : '') +
+        (hasLoc(p) ? placeBtns(p, '여기로 길 안내') : '') +
+        '</div>';
+    });
+    if (!rows.length) h += '<div class="muted">이 분류에는 아직 없어요.</div>';
+    h += '</div>';
+    root.innerHTML = h;
+    root.querySelectorAll('[data-type]').forEach(function (b) {
+      b.onclick = function () { recoType = b.getAttribute('data-type'); recoCat = '전체'; renderReco(); };
+    });
+    root.querySelectorAll('[data-cat]').forEach(function (b) {
+      b.onclick = function () { recoCat = b.getAttribute('data-cat'); renderReco(); };
+    });
+    bindPlaces(root);
+  }
+
+  /* ---------------- 도구 ---------------- */
+  function getRate() {
+    var v = NaN;
+    try { v = parseFloat(localStorage.getItem('fk_rate')); } catch (e) {}
+    if (!(v > 0)) v = +((D().rate || {}).krwPerJpy) || 9.3;
+    return v;
+  }
+  function num(s) { var v = parseFloat(String(s || '').replace(/[^\d.]/g, '')); return isFinite(v) ? v : NaN; }
+  function fmt(n) { return isFinite(n) ? Math.round(n).toLocaleString('ko-KR') : ''; }
+
+  function renderTools() {
+    var root = document.getElementById('tab-tools');
+    if (!root) return;
+    var rate = getRate();
+    var h = '<div class="fk-tools-wrap">';
+
+    // 환율 계산기
+    h += '<div class="card fk-tools-calc"><div class="fk-tools-h">💴 엔화 계산기</div>' +
+      '<label for="fk-tools-jpy">엔 (¥)</label><input id="fk-tools-jpy" inputmode="decimal" placeholder="0">' +
+      '<label for="fk-tools-krw">원 (₩)</label><input id="fk-tools-krw" inputmode="decimal" placeholder="0">' +
+      '<div class="fk-tools-quick">';
+    [500, 1000, 3000, 5000, 10000].forEach(function (y) {
+      h += '<button class="btn" type="button" data-yen="' + y + '">' + y.toLocaleString('ko-KR') + '엔</button>';
+    });
+    h += '<button class="btn" type="button" data-yen="0">지우기</button></div>' +
+      '<div class="fk-tools-rate">1엔 = <input id="fk-tools-rate" inputmode="decimal" value="' + esc(rate) + '"> 원</div></div>';
+
+    // 긴급 연락처
+    h += '<div class="card"><div class="fk-tools-h">🚨 긴급 연락처</div><div class="fk-tools-em">';
+    (D().emergency || []).forEach(function (e) {
+      var red = /^(110|119)$/.test(String(e.phone).trim());
+      h += '<a class="' + (red ? 'red' : '') + '" href="' + esc(telHref(e.phone)) + '">' + esc(e.name) + '<span>📞 ' + esc(e.phone) + '</span></a>';
+    });
+    h += '</div><div class="fk-tools-help">경찰 110 / 구급·화재 119는 일본어로 말해야 해요.<br>' +
+      '구급차: <b lang="ja">救急車をお願いします</b> (큐-큐-샤 오 오네가이시마스)<br>' +
+      '도와주세요: <b lang="ja">助けてください</b> (타스케테 쿠다사이)<br>' +
+      '한국어 통역이 필요하면 총영사관에 먼저 전화하세요.</div></div>';
+
+    // 숙소
+    h += hotelCard(true);
+
+    // 앱 정보
+    h += '<div class="card"><div class="fk-tools-h">ℹ️ 앱 정보</div>' +
+      '<div class="fk-tools-meta">버전 ' + esc(VERSION) + '</div>' +
+      '<div class="fk-tools-title" style="font-size:19px;margin-top:10px">📍 위치 권한 켜는 법</div><ol class="fk-tools-ol">' +
+      '<li>크롬 주소창 왼쪽 자물쇠(또는 설정) 아이콘을 누르세요.</li>' +
+      '<li>"권한" → "위치"를 "허용"으로 바꾸세요.</li>' +
+      '<li>폰 설정에서 위치(GPS)도 켜져 있는지 보세요.</li></ol>' +
+      '<div class="fk-tools-title" style="font-size:19px;margin-top:10px">📲 홈 화면에 설치</div><ol class="fk-tools-ol">' +
+      '<li>크롬 오른쪽 위 ⋮ 메뉴를 누르세요.</li>' +
+      '<li>"홈 화면에 추가"(또는 "앱 설치")를 누르세요.</li>' +
+      '<li>"설치"를 누르면 홈 화면 아이콘으로 바로 열려요.</li></ol>' +
+      '<div class="fk-tools-row"><button class="btn" type="button" id="fk-tools-refresh">🔄 데이터 다시 받기</button></div></div>';
+
+    h += '</div>';
+    root.innerHTML = h;
+    bindPlaces(root);
+
+    var jpy = root.querySelector('#fk-tools-jpy'), krw = root.querySelector('#fk-tools-krw'), rateIn = root.querySelector('#fk-tools-rate');
+    var lastEdit = 'jpy';
+    function fromJpy() { lastEdit = 'jpy'; var v = num(jpy.value); krw.value = isFinite(v) ? fmt(v * rate) : ''; }
+    function fromKrw() { lastEdit = 'krw'; var v = num(krw.value); jpy.value = isFinite(v) ? fmt(v / rate) : ''; }
+    jpy.oninput = fromJpy;
+    krw.oninput = fromKrw;
+    rateIn.oninput = function () {
+      var v = parseFloat(rateIn.value);
+      if (!(v > 0)) return;
+      rate = v;
+      try { localStorage.setItem('fk_rate', String(v)); } catch (e) {}
+      if (lastEdit === 'jpy') fromJpy(); else fromKrw();
+    };
+    root.querySelectorAll('[data-yen]').forEach(function (b) {
+      b.onclick = function () {
+        var y = +b.getAttribute('data-yen');
+        jpy.value = y ? y.toLocaleString('ko-KR') : '';
+        if (!y) krw.value = ''; else fromJpy();
+      };
+    });
+
+    root.querySelector('#fk-tools-refresh').onclick = function () {
+      toast('새로 받는 중…');
+      var done = function () { location.reload(); };
+      try {
+        var jobs = [];
+        if ('serviceWorker' in navigator) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+            return Promise.all(rs.map(function (r) { return r.update().catch(function () {}); }));
+          }));
+        }
+        if (navigator.onLine === false) { toast('인터넷이 없어서 지금은 못 받아요'); return; }
+        Promise.all(jobs).then(done, done);
+        setTimeout(done, 5000);
+      } catch (e) { done(); }
+    };
+  }
+
+  function renderAll() {
+    injectCss();
+    placeReg = [];
+    renderPlan();
+    renderReco();
+    renderTools();
+  }
+
+  // 위치가 바뀌면 추천 목록 다시 정렬 (30초에 한 번 이하)
+  // 단, 숙소 기준으로 그려 둔 상태에서 처음 위치를 받으면 바로 다시 정렬
+  function onPos() {
+    var noPosYet = !!document.querySelector('#tab-reco .fk-tools-nopos');
+    if (!noPosYet && Date.now() - lastSort < 30000) return;
+    renderReco();
+  }
+  // 추천 탭을 다시 열 때도 30초가 지났으면 지금 위치로 다시 정렬
+  function onTab(id) {
+    if (id === 'reco' && App.pos && Date.now() - lastSort >= 30000) renderReco();
+  }
+
+  if (typeof App.on === 'function') {
+    App.on('ready', renderAll);
+    App.on('pos', onPos);
+    App.on('tab', onTab);
+  }
+})();
