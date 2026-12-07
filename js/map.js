@@ -145,6 +145,7 @@
     '.fk-map-h{font-size:16px;font-weight:800;color:#5b6474;margin:14px 0 4px}',
     '.fk-map-addr{font-size:22px;font-weight:700;background:#fff8d6;border-radius:12px;padding:10px 12px;margin:6px 0;line-break:anywhere;word-break:break-all}',
     '.fk-map-note{font-size:14px;color:#6b7280;margin:6px 0}',
+    '.fk-map-gmbtn{display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;margin:12px 0 4px;text-decoration:none;text-align:center;word-break:keep-all;overflow-wrap:anywhere}',
     '.fk-map-load{color:#5b6474;font-size:17px}',
     '.fk-map-taxi{position:fixed;inset:0;z-index:5000;background:#fff;color:#000;display:flex;flex-direction:column;padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px));overflow-y:auto;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic","Meiryo",sans-serif}',
     '.fk-map-taxi .ask{font-size:clamp(28px,8.5vw,52px);font-weight:900;line-height:1.25;margin:0 0 18px;border-bottom:4px solid #000;padding-bottom:12px}',
@@ -600,7 +601,7 @@
   function openSearch() {
     sheet('<div class="fk-map-sh"><h2>🔎 어디 갈까?</h2>' +
       '<input type="search" class="fk-map-input" id="fk-map-q" placeholder="가게·역·동네 이름 (한국어/일본어)" autocomplete="off" enterkeyhint="search">' +
-      '<div id="fk-map-local"></div><div id="fk-map-remote"></div>' +
+      '<div id="fk-map-local"></div><div id="fk-map-remote"></div><div id="fk-map-gm"></div>' +
       '<p class="fk-map-note">예: 이치란, 캐널시티, 텐진, 太宰府</p></div>');
     var inp = document.getElementById('fk-map-q');
     if (!inp) return;
@@ -608,12 +609,24 @@
     inp.addEventListener('input', function () { runSearch(inp.value, false); });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runSearch(inp.value, true); } });
   }
+  /* 구글맵 검색 링크 — 지금 위치가 규슈 안이면 구글맵이 알아서 근처부터 찾고,
+     위치가 없거나 한국에 있으면 '福岡'을 붙여 후쿠오카 근처로 찾게 함 (v2) */
+  function inKyushu(p) { return p && p.lat > 30.9 && p.lat < 34.3 && p.lng > 128.9 && p.lng < 132.2; }
+  function gmapsSearch(q) {
+    var qq = q;
+    if (!inKyushu(App.pos) && !/福岡|후쿠오카|fukuoka/i.test(q)) qq = q + ' 福岡';
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(qq);
+  }
+  function gmBtnHtml(q) {
+    return '<a class="btn primary fk-map-gmbtn" href="' + esc(gmapsSearch(q)) + '" target="_blank" rel="noopener">🗺️ 구글맵에서 “' + esc(q) + '” 찾기</a>';
+  }
   function runSearch(q, now) {
     q = (q || '').trim();
     var seq = ++searchSeq;
     var loc = localSearch(q);
     setHtml('fk-map-local', loc.length ? '<div class="fk-map-h">우리 여행 목록</div><div class="fk-map-list">' +
       loc.map(function (c) { return itemHtml(c.p, c.kind); }).join('') + '</div>' : '');
+    setHtml('fk-map-gm', q.length >= 2 ? gmBtnHtml(q) : '');
     clearTimeout(searchTimer);
     if (q.length < 2) { setHtml('fk-map-remote', ''); return; }
     if (!online()) { setHtml('fk-map-remote', '<p class="fk-map-note">인터넷이 안 돼서 지도 검색은 못 해요. 우리 여행 목록만 보여요.</p>'); return; }
@@ -630,7 +643,12 @@
           var k = (r.name || '') + '|' + (+r.lat).toFixed(3) + '|' + (+r.lon).toFixed(3);
           if (seenR[k]) return false; seenR[k] = 1; return true;
         });
-        if (!arr.length) { setHtml('fk-map-remote', '<p class="fk-map-note">지도 검색 결과가 없어요. 다른 이름으로 써 보세요.</p>'); return; }
+        if (!arr.length) {
+          setHtml('fk-map-remote', /[가-힣]/.test(q)
+            ? '<p class="fk-map-note">지도 검색 결과가 없어요. 일본어 이름으로 다시 찾거나 아래 구글맵 버튼을 누르세요.</p>'
+            : '<p class="fk-map-note">지도 검색 결과가 없어요. 다른 이름으로 찾거나 아래 구글맵 버튼을 누르세요.</p>');
+          return;
+        }
         setHtml('fk-map-remote', '<div class="fk-map-h">지도 검색 결과</div><div class="fk-map-list">' +
           arr.map(function (r) {
             var parts = (r.display_name || '').split(',').map(function (x) { return x.trim(); });

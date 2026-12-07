@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var App = window.App = window.App || {};
-  var VERSION = 'v1 2026-12-07';
+  var VERSION = 'v2 2026-12-07';
 
   var CSS = [
     '.fk-tools-wrap{display:flex;flex-direction:column;gap:14px;padding:12px 12px 120px}',

@@ -1,5 +1,5 @@
 /* 후쿠오카 가족여행 서비스 워커 — 앱 파일: 네트워크 먼저 → 실패 시 캐시 / 지도 타일: 캐시 먼저 */
-var CACHE = 'fk-v1';
+var CACHE = 'fk-v2';
 var TILES = 'fk-tiles';
 var TILE_MAX = 1500;
 var LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
