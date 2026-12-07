@@ -68,22 +68,134 @@
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 2600);
   };
 
-  /* ---------- 읽어 주기 ---------- */
-  App.speak = function (text, lang) {
-    lang = lang || 'ja-JP';
-    if (!('speechSynthesis' in window)) { App.toast('이 폰은 소리 읽기를 지원하지 않아요'); return; }
+  /* ---------- 읽어 주기 (v3: 갤럭시 크롬 소리 안 나는 문제 대응) ----------
+     App.speak(text, lang) → Promise<{ok, started, reason, hasVoice}>
+       reason: 'nosupport' | 'webview' | 'error' | 'timeout' | ''
+     - 목소리 목록이 처음엔 비어 있으므로 voiceschanged를 기다린다(최대 1.5초)
+     - cancel() 바로 뒤 speak()는 안드로이드 크롬에서 조용히 버려지므로 잠깐 쉬고 말한다
+     - utterance는 전역에 붙잡아 둔다(크롬이 GC로 onend를 잃는 버그)
+     - 오래 조용하면 paused 상태가 되므로 resume()을 먼저 부른다
+     - onstart가 4초 안에 안 오면 '소리 안 남'으로 본다 */
+  var ssKeep = window.__fkUtter = window.__fkUtter || [];
+  var voicesCache = [];
+  var voicesWait = null;
+  App.isWebView = function () {
+    var ua = navigator.userAgent || '';
+    return /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(ua) || /; wv\)/.test(ua);
+  };
+  App.isKakao = function () { return /KAKAOTALK/i.test(navigator.userAgent || ''); };
+  function loadVoices(ms) {
+    if (!('speechSynthesis' in window)) return Promise.resolve([]);
+    var ss = window.speechSynthesis;
+    var now = [];
+    try { now = ss.getVoices() || []; } catch (e) {}
+    if (now.length) { voicesCache = now; return Promise.resolve(now); }
+    if (voicesWait) return voicesWait;
+    voicesWait = new Promise(function (resolve) {
+      var done = false;
+      function finish() {
+        if (done) return; done = true;
+        try { voicesCache = ss.getVoices() || []; } catch (e) {}
+        voicesWait = null;
+        resolve(voicesCache);
+      }
+      try { ss.addEventListener('voiceschanged', finish, { once: true }); } catch (e) { ss.onvoiceschanged = finish; }
+      setTimeout(finish, ms || 1500);
+    });
+    return voicesWait;
+  }
+  App.loadVoices = loadVoices;
+  function pickVoice(voices, lang) {
+    var pref = lang.slice(0, 2).toLowerCase();
+    var norm = function (x) { return String(x.lang || '').replace('_', '-').toLowerCase(); };
+    var v = voices.filter(function (x) { return norm(x).indexOf(pref) === 0; });
+    if (!v.length) return null;
+    var exact = v.filter(function (x) { return norm(x) === lang.toLowerCase(); });
+    var list = exact.length ? exact : v;
+    // 기기 안 목소리(localService)를 먼저 — 인터넷 약해도 나옴
+    return list.filter(function (x) { return x.localService; })[0] || list[0];
+  }
+  App.hasVoice = function (lang) { return !!pickVoice(voicesCache, lang || 'ja-JP'); };
+
+  /* 사용자 버튼 누름 안에서 한 번 불러 두면 이후 비동기 speak도 막히지 않는다 */
+  var unlocked = false;
+  App.unlockSpeech = function () {
+    if (!('speechSynthesis' in window)) return;
+    var ss = window.speechSynthesis;
+    try { ss.resume(); } catch (e) {}
+    loadVoices();
+    if (unlocked) return;
+    unlocked = true;
     try {
-      var ss = window.speechSynthesis;
-      ss.cancel();
-      var u = new SpeechSynthesisUtterance(String(text || ''));
-      u.lang = lang; u.rate = 0.9;
-      var pref = lang.slice(0, 2);
-      var v = (ss.getVoices() || []).filter(function (x) { return x.lang && x.lang.replace('_', '-').indexOf(pref) === 0; });
-      if (v.length) u.voice = v.filter(function (x) { return x.lang.replace('_', '-') === lang; })[0] || v[0];
+      var u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0; u.rate = 2;
+      ssKeep.push(u); if (ssKeep.length > 6) ssKeep.shift();
       ss.speak(u);
-    } catch (e) { App.toast('소리 읽기에 실패했어요'); }
+    } catch (e) {}
   };
 
+  App.lastSpeak = null; // 시험·화면 표시용
+  App.speak = function (text, lang) {
+    lang = lang || 'ja-JP';
+    text = String(text || '').trim();
+    var res = { ok: false, started: false, reason: '', hasVoice: false, lang: lang };
+    App.lastSpeak = res;
+    if (!text) { res.reason = 'error'; return Promise.resolve(res); }
+    if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
+      res.reason = App.isWebView() ? 'webview' : 'nosupport';
+      return Promise.resolve(res);
+    }
+    var ss = window.speechSynthesis;
+    var busy = false;
+    try { busy = ss.speaking || ss.pending; if (busy) ss.cancel(); } catch (e) {}
+    return loadVoices(1500).then(function (voices) {
+      return new Promise(function (resolve) {
+        var settled = false;
+        function done(ok, reason) {
+          if (settled) return; settled = true;
+          res.ok = ok; res.reason = reason || '';
+          clearInterval(keep);
+          resolve(res);
+        }
+        var t0 = Date.now();
+        var u = new SpeechSynthesisUtterance(text);
+        u.lang = lang; u.rate = 0.9; u.volume = 1;
+        var v = pickVoice(voices, lang);
+        res.hasVoice = !!v;
+        if (v) u.voice = v;
+        ssKeep.push(u); if (ssKeep.length > 6) ssKeep.shift();
+        u.onstart = function () { res.started = true; };
+        // 시작 신호 없이 곧바로 끝나면(일본어 목소리 없음 등) 소리가 안 난 것
+        u.onend = function () {
+          var ok = res.started || (Date.now() - t0 > 600);
+          done(ok, ok ? '' : 'silent');
+        };
+        u.onerror = function (ev) {
+          var e = ev && ev.error;
+          if (e === 'interrupted' || e === 'canceled') { done(res.started, res.started ? '' : 'interrupted'); return; }
+          done(false, 'error:' + (e || '?'));
+        };
+        // 크롬: 15초 넘게 말하면 멈추는 버그 → 말하는 동안 resume
+        var keep = setInterval(function () { try { if (ss.speaking && ss.paused) ss.resume(); } catch (e) {} }, 5000);
+        setTimeout(function () {
+          try { ss.resume(); } catch (e) {}
+          t0 = Date.now();
+          try { ss.speak(u); } catch (e) { done(false, 'error:' + e.message); return; }
+          // 4초 안에 시작 신호가 없으면 소리가 안 난 것으로 본다
+          setTimeout(function () {
+            if (settled || res.started) return;
+            var sp = false; try { sp = ss.speaking; } catch (e) {}
+            if (sp) { res.started = true; return; } // onstart를 안 주는 엔진(삼성 TTS 등)
+            done(false, 'timeout');
+          }, 4000);
+          // 아주 긴 문장 대비 최종 안전장치
+          setTimeout(function () { done(res.started, res.started ? '' : 'timeout'); }, 30000);
+        }, busy ? 120 : 30);
+      });
+    });
+  };
+  // 목소리 목록 미리 받기
+  try { loadVoices(3000); } catch (e) {}
   /* ---------- 아래 시트 ---------- */
   var sheetOpen = false;
   var ignorePop = 0;

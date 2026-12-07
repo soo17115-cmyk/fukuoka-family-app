@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var App = window.App = window.App || {};
-  var VERSION = 'v2 2026-12-07';
+  var VERSION = 'v3 2026-12-07';
 
   var CSS = [
     '.fk-tools-wrap{display:flex;flex-direction:column;gap:14px;padding:12px 12px 120px}',
@@ -88,14 +88,23 @@
   /* 장소 버튼에 쓰는 공용: 버튼 data-place 인덱스 → 객체 */
   var placeReg = [];
   function regPlace(p) { placeReg.push(p); return placeReg.length - 1; }
-  function placeBtns(p, goLabel) {
+  function placeBtns(p, goLabel, withTransit) {
     var i = regPlace(p);
     return '<div class="fk-tools-row"><button class="btn primary" type="button" data-go="' + i + '">🧭 ' + esc(goLabel || '길 안내') + '</button>' +
-      '<button class="btn" type="button" data-taxi="' + i + '">🚕 택시</button></div>';
+      '<button class="btn" type="button" data-taxi="' + i + '">🚕 택시</button></div>' +
+      (withTransit ? '<div class="fk-tools-row"><button class="btn" type="button" data-tr="' + i + '">🚇 대중교통으로 가기</button></div>' : '');
+  }
+  /* 대중교통: transit.js가 있으면 정리 시트, 없으면 구글맵 대중교통 길찾기 */
+  function goTransit(p) {
+    if (typeof App.openTransitSheet === 'function') { App.openTransitSheet(p); return; }
+    if (!hasLoc(p)) { toast('위치 정보가 없는 곳이에요'); return; }
+    var o = (App.pos && hasLoc(App.pos)) ? '&origin=' + App.pos.lat + ',' + App.pos.lng : '';
+    window.open('https://www.google.com/maps/dir/?api=1' + o + '&destination=' + p.lat + ',' + p.lng + '&travelmode=transit', '_blank');
   }
   function bindPlaces(root) {
     root.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { goTo(placeReg[+b.getAttribute('data-go')]); }; });
     root.querySelectorAll('[data-taxi]').forEach(function (b) { b.onclick = function () { showTaxi(placeReg[+b.getAttribute('data-taxi')]); }; });
+    root.querySelectorAll('[data-tr]').forEach(function (b) { b.onclick = function () { goTransit(placeReg[+b.getAttribute('data-tr')]); }; });
   }
 
   function hotelCard(withTaxiBig) {
@@ -140,7 +149,7 @@
         h += '<div class="card"><div class="fk-tools-time">' + esc(it.time || '') + '</div>' +
           '<div class="fk-tools-title">' + esc(it.title || '') + '</div>' +
           (it.note ? '<div class="fk-tools-note">' + esc(it.note) + '</div>' : '') +
-          (hasLoc(it.place) ? '<div class="fk-tools-ja" lang="ja">' + esc(it.place.nameJa || it.place.name || '') + '</div>' + placeBtns(it.place) : '') +
+          (hasLoc(it.place) ? '<div class="fk-tools-ja" lang="ja">' + esc(it.place.nameJa || it.place.name || '') + '</div>' + placeBtns(it.place, null, true) : '') +
           '</div>';
       });
       if (!(day.items || []).length) h += '<div class="muted">이 날 일정이 비어 있어요.</div>';
@@ -253,6 +262,9 @@
     // 숙소
     h += hotelCard(true);
 
+    // 교통 정리 (transit.js가 있을 때만)
+    if (typeof App.renderTransitList === 'function') h += '<div class="card" id="fk-tools-transit"></div>';
+
     // 앱 정보
     h += '<div class="card"><div class="fk-tools-h">ℹ️ 앱 정보</div>' +
       '<div class="fk-tools-meta">버전 ' + esc(VERSION) + '</div>' +
@@ -269,8 +281,10 @@
     h += '</div>';
     root.innerHTML = h;
     bindPlaces(root);
+    var trEl = root.querySelector('#fk-tools-transit');
+    if (trEl) { try { App.renderTransitList(trEl); } catch (e) { console.error('[tools] 교통 정리', e); trEl.remove(); } }
 
-    var jpy = root.querySelector('#fk-tools-jpy'), krw = root.querySelector('#fk-tools-krw'), rateIn = root.querySelector('#fk-tools-rate');
+    var jpy =root.querySelector('#fk-tools-jpy'), krw = root.querySelector('#fk-tools-krw'), rateIn = root.querySelector('#fk-tools-rate');
     var lastEdit = 'jpy';
     function fromJpy() { lastEdit = 'jpy'; var v = num(jpy.value); krw.value = isFinite(v) ? fmt(v * rate) : ''; }
     function fromKrw() { lastEdit = 'krw'; var v = num(krw.value); jpy.value = isFinite(v) ? fmt(v / rate) : ''; }

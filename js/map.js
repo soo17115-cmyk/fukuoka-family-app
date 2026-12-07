@@ -136,6 +136,17 @@
     '.fk-map-btn.taxi{background:#facc15;color:#111827}',
     '.fk-map-btn.plain{background:#fff;color:#1b2a4a;border:2px solid #1b2a4a}',
     '.fk-map-btn.home{background:#c8102e;color:#fff}',
+    '.fk-map-call{margin:12px 0 4px;padding:10px;border:2px solid #facc15;border-radius:16px;background:#fffbea}',
+    '.fk-map-call .ttl{font-size:18px;font-weight:900;color:#111827;margin:0 0 8px}',
+    '.fk-map-call .row{display:flex;gap:8px}',
+    '.fk-map-call .row .fk-map-btn{flex:1 1 0;min-width:0;min-height:56px;font-size:19px;padding:8px 10px}',
+    '.fk-map-btn.kakao{background:#fee500;color:#191919}',
+    '.fk-map-btn.uber{background:#000;color:#fff}',
+    '.fk-map-call .fk-map-note{margin:8px 0 0;line-height:1.4}',
+    '.fk-map-taxi .fk-map-call{font-family:inherit;margin:0 0 16px}',
+    '.fk-map-minis{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 0}',
+    '.fk-map-mini{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:6px 14px;border:2px solid #1d4ed8;border-radius:12px;background:#fff;color:#1d4ed8;font-size:16px;font-weight:800;text-decoration:none}',
+    '.fk-map-tinfo{margin:0;overflow-wrap:anywhere}',
     '.fk-map-list{display:flex;flex-direction:column;gap:8px;margin:8px 0}',
     '.fk-map-item{display:block;width:100%;text-align:left;min-height:60px;padding:10px 14px;border:2px solid #d6dbe4;border-radius:14px;background:#fff;color:#111827;font-size:19px;line-height:1.35;cursor:pointer;touch-action:manipulation;overflow-wrap:anywhere}',
     '.fk-map-item:active{background:#eef1f8}',
@@ -523,7 +534,7 @@
       var hd = dist(p, { lat: +h.lat, lng: +h.lng });
       html += '<div class="fk-map-h">🏠 숙소까지</div>';
       html += '<div class="fk-map-way"><span class="ic">🏠</span><div><b>' + esc(fmtDist(hd)) + ' · 걸어서 약 ' + walkMin(hd * 1.3) + '분</b>' +
-        (hd > 2000 ? '<br>🚕 <b>택시 추천</b> (약 ' + comma(taxiFare(hd * 1.3)) + '엔)' : '') + '</div></div>';
+        (hd > 2000 ? '<br>🚕 <b>택시 추천</b> (약 ' + fareTxt(fareRange(p, { lat: +h.lat, lng: +h.lng })) + ')' : '') + '</div></div>';
       html += '<div class="fk-map-btns"><button type="button" class="fk-map-btn home" data-fk-act="' + act(function () { App.goTo(h); }) + '">🏠 숙소로 길 안내</button></div>';
     }
     html += '<div class="fk-map-h">🇯🇵 지금 주소 (일본어 · 택시용)</div><div id="fk-map-jaaddr">' +
@@ -555,7 +566,7 @@
       if (!a) throw new Error('no addr');
       setHtml('fk-map-jaaddr', '<div class="fk-map-addr" lang="ja">' + esc(a) + '</div>' +
         '<button type="button" class="fk-map-btn taxi" data-fk-act="' +
-        act(function () { App.showTaxi({ name: '지금 내 위치', nameJa: '', addrJa: a, askJa: '今ここにいます', lat: p.lat, lng: p.lng }); }) +
+        act(function () { App.showTaxi({ name: '지금 내 위치', nameJa: '', addrJa: a, askJa: '今ここにいます', lat: p.lat, lng: p.lng, here: true }); }) +
         '">🚕 이 주소 크게 보여주기</button>');
     }).catch(function () {
       if (whereAmI.token === token) setHtml('fk-map-jaaddr', '<span class="fk-map-load">주소를 못 불러왔어요</span>');
@@ -661,10 +672,120 @@
     }, now ? 0 : 700);
   }
 
-  /* ---------- 택시 요금 ---------- */
-  function taxiFare(m) { // 첫 1.6km 약 700엔, 이후 약 290m당 100엔
-    if (m <= 1600) return 700;
-    return 700 + Math.ceil((m - 1600) / 290) * 100;
+  /* ---------- 택시 요금 ----------
+     근거: 九州運輸局 보도자료 2026-06-01 「福岡市域ブロックにおけるタクシーの運賃改定」(別添1, 普通車)
+     https://wwwtb.mlit.go.jp/kyushu/content/000374925.pdf  — 2026-07-01 시행, 2026-12-07 확인
+     상한 1.1km 600엔 + 287m마다 100엔 / 하한 1.1km 570엔 + 302m마다 100엔
+     시간거리 병용: 느릴 때 1분45초(상한)마다 100엔 → 막힘 여유로 +200엔
+     심야 할증(22~05시 20%)은 일본 일반 기준 — 후쿠오카 공시 원문은 확인 필요 */
+  var FARE_HI = { base: 600, baseM: 1100, step: 287 };
+  var FARE_LO = { base: 570, baseM: 1100, step: 302 };
+  function meter(m, t) {
+    if (m <= t.baseM) return t.base;
+    return t.base + Math.ceil((m - t.baseM) / t.step) * 100;
+  }
+  function taxiFare(m) { return meter(m, FARE_HI); } // 대표값(상한 운임)
+  function jpHour() { return new Date(Date.now() + 9 * 3600e3).getUTCHours(); }
+  function isNight() { var h = jpHour(); return h >= 22 || h < 5; }
+
+  // 주요 구간(도로거리 km 범위는 지도로 잰 대략값 — 요금은 위 공식 요금표로 계산)
+  var SPOTS = {
+    // v3 검토: 국내선 반경 700m가 국제선(약 620m 떨어짐)까지 잡아 '국내선 구간' 요금이 나오던 것 → 반경 400m, 국제선 따로
+    air: { ko: '후쿠오카공항 국내선', lat: 33.5859, lng: 130.4508, r: 400 },
+    airIntl: { ko: '후쿠오카공항 국제선', lat: 33.58482, lng: 130.44429, r: 400 },
+    hakata: { ko: '하카타역', lat: 33.5902, lng: 130.4207, r: 450 },
+    tenjin: { ko: '텐진', lat: 33.5911, lng: 130.3990, r: 600 },
+    canal: { ko: '캐널시티', lat: 33.5897, lng: 130.4110, r: 280 }
+  };
+  var ROUTES = [
+    ['air', 'hakata', 3.0, 4.0],
+    ['air', 'tenjin', 5.5, 7.0],
+    ['airIntl', 'hakata', 4.5, 6.0], // 국제선은 활주로 반대편이라 국내선보다 멂 — 도로거리 대략값(확인 필요)
+    ['airIntl', 'tenjin', 7.0, 9.0],
+    ['hakata', 'tenjin', 2.3, 3.2],
+    ['hakata', 'canal', 0.9, 1.5],
+    ['tenjin', 'canal', 1.6, 2.4]
+  ];
+  function spotOf(p) {
+    var best = null, bd = Infinity;
+    Object.keys(SPOTS).forEach(function (k) {
+      var s = SPOTS[k], d = dist(p, s);
+      if (d <= s.r && d < bd) { bd = d; best = k; }
+    });
+    return best;
+  }
+  function routeOf(a, b) {
+    var x = spotOf(a), y = spotOf(b);
+    if (!x || !y || x === y) return null;
+    for (var i = 0; i < ROUTES.length; i++) {
+      var r = ROUTES[i];
+      if ((r[0] === x && r[1] === y) || (r[0] === y && r[1] === x)) {
+        return { label: SPOTS[x].ko + ' → ' + SPOTS[y].ko, kmLo: r[2], kmHi: r[3] };
+      }
+    }
+    return null;
+  }
+  // from→to 예상 요금 범위 { lo, hi, night, route }
+  function fareRange(from, to) {
+    var route = routeOf(from, to), mLo, mHi;
+    if (route) { mLo = route.kmLo * 1000; mHi = route.kmHi * 1000; }
+    else { var d = dist(from, to); mLo = d * 1.2; mHi = d * 1.45; }
+    var lo = meter(mLo, FARE_LO), hi = meter(mHi, FARE_HI) + 200, night = isNight();
+    if (night) { lo *= 1.2; hi *= 1.2; }
+    return { lo: Math.floor(lo / 100) * 100, hi: Math.ceil(hi / 100) * 100, night: night, route: route };
+  }
+  function fareTxt(f) { return comma(f.lo) + '~' + comma(f.hi) + '엔'; }
+
+  /* ---------- 택시 부르기 버튼 (2026-12-07 웹 확인) ----------
+     카카오T: '해외차량호출'로 일본 택시 호출 가능(배차는 일본 GO), 한국 등록 카드 결제
+     우버: 후쿠오카 Uber Taxi 운영(uber.com/jp/en/r/cities/taxi/fukuoka-fukuoka-jp) */
+  var KAKAO_PLAY = 'https://play.google.com/store/apps/details?id=com.kakao.taxi';
+  var KAKAO_IOS = 'https://apps.apple.com/kr/app/id981110422';
+  function ua() { return navigator.userAgent || ''; }
+  function isAndroid() { return /Android/i.test(ua()); }
+  function isIOS() { return /iPhone|iPad|iPod/i.test(ua()) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function kakaoUrl() {
+    if (isAndroid()) return 'intent://#Intent;scheme=kakaot;package=com.kakao.taxi;S.browser_fallback_url=' + encodeURIComponent(KAKAO_PLAY) + ';end';
+    if (isIOS()) return KAKAO_IOS;
+    return KAKAO_PLAY;
+  }
+  function isHotel(dest) {
+    var h = D().hotel;
+    return !!(h && dest && (dest === h || (okPt(h) && okPt(dest) && dist(h, dest) < 30)));
+  }
+  function uberUrl(dest) {
+    var u = 'https://m.uber.com/ul/?action=setPickup&pickup=my_location';
+    if (dest && !dest.here && okPt(dest)) {
+      var nick = isHotel(dest) ? 'ホテル' : (dest.nameJa || dest.name || '');
+      u += '&dropoff[latitude]=' + (+dest.lat).toFixed(6) + '&dropoff[longitude]=' + (+dest.lng).toFixed(6);
+      if (nick) u += '&dropoff[nickname]=' + encodeURIComponent(nick);
+    }
+    return u;
+  }
+  function callHtml(dest) {
+    return '<div class="fk-map-call" lang="ko"><div class="ttl">🚕 택시 부르기</div><div class="row">' +
+      '<a class="fk-map-btn kakao" target="_blank" rel="noopener" href="' + esc(kakaoUrl()) + '">카카오T</a>' +
+      '<a class="fk-map-btn uber" target="_blank" rel="noopener" href="' + esc(uberUrl(dest)) + '">Uber</a></div>' +
+      '<p class="fk-map-note">카카오T(해외차량호출, 일본은 GO 배차)·우버 택시 모두 후쿠오카에서 호출 가능 — 2026-12-07 확인. ' +
+      '카카오T는 앱에서 목적지를 다시 넣어 주세요. 우버는 목적지가 채워져 열려요.</p></div>';
+  }
+
+  /* ---------- 대중교통 담당 함수 연동(없으면 건너뜀) ---------- */
+  function okUrl(u) { return typeof u === 'string' && /^https?:\/\//i.test(u); }
+  function transitInfo(dest) {
+    if (typeof App.transitInfoHtml !== 'function') return '';
+    try { var s = App.transitInfoHtml(dest); return typeof s === 'string' ? s : ''; } catch (e) { console.error(e); return ''; }
+  }
+  function transitMinis(dest) {
+    if (typeof App.transitLinks !== 'function') return '';
+    var l = null;
+    try { l = App.transitLinks(dest); } catch (e) { console.error(e); }
+    if (!l) return '';
+    var out = '';
+    if (okUrl(l.navitime)) out += '<a class="fk-map-mini" target="_blank" rel="noopener" href="' + esc(l.navitime) + '">NAVITIME</a>';
+    // 출발역과 도착역이 같으면(예: 하카타역에서 하카타역) Jorudan 검색이 의미 없어 뺀다 (v3 검토)
+    if (okUrl(l.jorudan) && !(l.from && l.from === l.to)) out += '<a class="fk-map-mini" target="_blank" rel="noopener" href="' + esc(l.jorudan) + '">Jorudan</a>';
+    return out ? '<div class="fk-map-minis">' + out + '</div>' : '';
   }
 
   /* ---------- 길 안내 ---------- */
@@ -684,7 +805,8 @@
         (dest.nameJa ? '<p class="fk-map-ja" lang="ja">' + esc(dest.nameJa) + '</p>' : '') +
         '<p>이 장소는 지도 좌표가 없어요. 구글맵에서 이름으로 찾아 볼게요.</p><div class="fk-map-btns">' +
         '<a class="fk-map-btn transit" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) + '">🗺 구글맵에서 찾기</a>' +
-        (dest.addrJa || dest.nameJa ? '<button type="button" class="fk-map-btn taxi" data-fk-act="' + act(function () { App.showTaxi(dest); }) + '">🚕 택시 기사에게 보여주기</button>' : '') +
+        '</div>' + callHtml(dest) + '<div class="fk-map-btns">' +
+        (dest.addrJa || dest.nameJa ?'<button type="button" class="fk-map-btn taxi" data-fk-act="' + act(function () { App.showTaxi(dest); }) + '">🚕 택시 기사에게 보여주기</button>' : '') +
         '</div></div>');
       return;
     }
@@ -714,7 +836,7 @@
 
     var h = '<div class="fk-map-sh"><h2>📍 ' + esc(dest.name || dest.nameJa || '목적지') + '</h2>';
     if (dest.nameJa && dest.nameJa !== dest.name) h += '<p class="fk-map-ja" lang="ja">' + esc(dest.nameJa) + '</p>';
-    var far = false, btnWalk, btnTransit, btnTaxi;
+    var far = false, btnWalk, btnTransit, btnTaxi, tinfo;
 
     if (App.pos) {
       var d = dist(App.pos, D2), road = d * 1.3;
@@ -734,20 +856,28 @@
         '내려서 목적지까지 걸어서 ' + walkMin(b.d * 1.3) + '분 · ' + esc(b.line || '') +
         (b.d > 1500 ? '<br>목적지가 역에서 멀어요. 내려서 택시나 버스를 타는 게 편해요.' : '') + '</span>';
       h += '<div class="fk-map-way"><span class="ic">🚇</span><div>' + sub + '</div></div>';
-      // 택시
-      var fare = taxiFare(road), krw = Math.round(fare * rate() / 100) * 100;
-      h += '<div class="fk-map-way"><span class="ic">🚕</span><div><b>택시 약 ' + comma(fare) + '엔</b> <span class="fk-map-sub">(≈' + comma(krw) + '원)</span></div></div>';
+      tinfo = transitInfo(dest);
+      if (tinfo) h += '<div class="fk-map-tinfo">' + tinfo + '</div>';
+      // 택시 (후쿠오카시 지역 공식 요금표 기준 범위)
+      var fr = fareRange(App.pos, D2), r = rate();
+      h += '<div class="fk-map-way"><span class="ic">🚕</span><div><b>택시 약 ' + fareTxt(fr) + '</b> <span class="fk-map-sub">(≈' +
+        comma(Math.round(fr.lo * r / 1000) * 1000) + '~' + comma(Math.round(fr.hi * r / 1000) * 1000) + '원)</span><br>' +
+        '<span class="fk-map-sub">' + (fr.route ? esc(fr.route.label) + ' 구간 · ' : '대략 계산 · ') +
+        '후쿠오카시 택시 요금표(2026-07 시행)' + (fr.night ? ' · 지금은 심야 할증(약 20%) 포함' : ' · 밤 10시~새벽 5시는 약 20% 더') + '</span></div></div>';
       h += '</div><p class="fk-map-note">※ 직선거리로 계산한 대략 안내예요. 실제 길·시간·요금은 구글맵과 다를 수 있어요.</p>';
     } else {
       h += '<p><b>내 위치를 아직 못 찾았어요.</b><br><span class="fk-map-sub">구글맵이 지금 위치에서 길을 찾아 줘요.</span></p>';
       var nb = App.nearestStations(D2.lat, D2.lng, 1)[0];
       if (nb) h += '<div class="fk-map-way"><span class="ic">🚇</span><div><b>가까운 역: ' + esc(stName(nb)) + '</b><br><span class="fk-map-sub">역에서 걸어서 ' + walkMin(nb.d * 1.3) + '분 · ' + esc(nb.line || '') + '</span></div></div>';
+      tinfo = transitInfo(dest);
+      if (tinfo) h += '<div class="fk-map-tinfo">' + tinfo + '</div>';
     }
 
     btnWalk = '<a class="fk-map-btn walk" target="_blank" rel="noopener" href="' + esc(gmaps(D2, 'walking')) + '">🚶 걸어서 길 안내 시작</a>';
-    btnTransit = '<a class="fk-map-btn transit" target="_blank" rel="noopener" href="' + esc(gmaps(D2, 'transit')) + '">🚇 대중교통 길 안내 시작</a>';
+    btnTransit = '<a class="fk-map-btn transit" target="_blank" rel="noopener" href="' + esc(gmaps(D2, 'transit')) + '">🚇 대중교통으로 가기</a>' + transitMinis(dest);
     btnTaxi = '<button type="button" class="fk-map-btn taxi" data-fk-act="' + act(function () { App.showTaxi(dest); }) + '">🚕 택시 기사에게 보여주기</button>';
-    h += '<div class="fk-map-btns">' + (far ? btnTransit + btnWalk : btnWalk + btnTransit) + btnTaxi + '</div></div>';
+    h += '<div class="fk-map-btns">' + (far ? btnTransit + btnWalk : btnWalk + btnTransit) + '</div>' + callHtml(dest) +
+      '<div class="fk-map-btns">' + btnTaxi + '</div></div>';
     sheet(h);
   };
 
@@ -784,7 +914,7 @@
     taxiEl.setAttribute('aria-modal', 'true');
     taxiEl.setAttribute('lang', 'ja');
     var nameJa = dest.nameJa || '';
-    taxiEl.innerHTML =
+    taxiEl.innerHTML = callHtml(dest) +
       '<div class="ask">' + esc(dest.askJa || 'ここまでお願いします') + '</div>' +
       (nameJa ? '<div class="nja">' + esc(nameJa) + '</div>' : '') +
       '<div class="aja" id="fk-map-taxi-addr">' + (dest.addrJa ? esc(dest.addrJa) : (okPt(dest) && online() ? '<span style="font-size:22px;color:#666">住所を確認中…</span>' : '')) + '</div>' +

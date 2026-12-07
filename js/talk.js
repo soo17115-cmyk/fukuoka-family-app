@@ -30,7 +30,16 @@
     '.fk-talk-full .s{font-size:20px;color:#555;margin-top:16px}',
     '.fk-talk-full .btn{margin-top:28px;min-width:200px}',
     '.fk-talk-photo-res .item{border-top:1px solid #eee;padding:8px 0}',
-    '.fk-talk-photo-res .item b{font-size:21px}'
+    '.fk-talk-photo-res .item b{font-size:21px}',
+    '.fk-talk-huge{font-size:44px;line-height:1.3;font-weight:800;word-break:break-word;margin:8px 0;color:#000}',
+    '.fk-talk-snd{margin-top:10px;font-size:18px}',
+    '.fk-talk-snd .ok{color:#2e7d32;font-weight:700}',
+    '.fk-talk-snd .bad{background:#ffebee;border:2px solid #e53935;border-radius:12px;padding:12px;font-size:19px;line-height:1.45}',
+    '.fk-talk-snd .bad b{font-size:21px}',
+    '.fk-talk-replay{display:block;width:100%;min-height:72px;font-size:26px;font-weight:800;margin-top:10px}',
+    '.fk-talk-wv{background:#fff8e1;border:3px solid #f9a825;border-radius:14px;padding:14px;font-size:20px;line-height:1.45}',
+    '.fk-talk-wv .btn{width:100%;margin-top:10px;min-height:60px;font-size:21px;font-weight:700}',
+    '.fk-talk-full .snd{margin-top:14px;max-width:520px;text-align:left}'
   ].join('\n');
 
   function esc(s) {
@@ -40,7 +49,45 @@
     });
   }
   function toast(m) { if (App.toast) App.toast(m); }
-  function speak(t, lang) { try { if (App.speak) App.speak(t, lang); } catch (e) {} }
+  function speak(t, lang) {
+    try { if (App.speak) return Promise.resolve(App.speak(t, lang)); } catch (e) {}
+    return Promise.resolve({ ok: false, reason: 'nosupport' });
+  }
+  function unlock() { try { if (App.unlockSpeech) App.unlockSpeech(); } catch (e) {} }
+  function isWebView() { return App.isWebView ? App.isWebView() : /KAKAOTALK|; wv\)/i.test(navigator.userAgent || ''); }
+
+  /* 소리 결과 안내: 소리가 안 났으면 이유와 할 일을 크게 */
+  function soundHtml(r, lang) {
+    if (!r) return '<span class="muted">🔊 소리 내는 중…</span>';
+    if (r.ok) return '<span class="ok">🔊 소리 냈어요. 안 들리면 아래 [다시 듣기]를 누르세요.</span>';
+    var h = '<div class="bad"><b>🔇 소리가 안 났어요</b><br>';
+    if (r.reason === 'webview' || isWebView()) {
+      h += '카톡 안에서는 소리가 안 나요. <b>크롬으로 열어 주세요.</b><br>';
+    } else if (r.reason === 'nosupport') {
+      h += '이 브라우저는 소리 읽기를 못 해요. <b>크롬으로 열어 주세요.</b><br>';
+    }
+    h += '① 폰 옆 <b>음량 버튼 ↑</b>을 누르고, <b>무음·진동 모드</b>를 꺼 주세요.<br>' +
+      '② 아래 <b>[🔊 다시 듣기]</b>를 눌러 보세요.';
+    var ja = (lang || 'ja-JP').indexOf('ja') === 0;
+    if (r.reason !== 'webview' && r.reason !== 'nosupport') {
+      h += '<br>③ 그래도 안 나면' + (r.hasVoice === false ? ' (이 폰에 ' + (ja ? '일본어' : '한국어') + ' 목소리가 없어요)' : '') +
+        ': <b>설정 → 일반 → 텍스트 음성 변환(TTS) → 기본 엔진을 Google 음성 엔진으로 → ' + (ja ? '일본어' : '한국어') + ' 음성 데이터 설치</b>';
+    }
+    h += '<br><span class="muted" style="font-size:16px">그동안은 위 큰 글씨를 상대에게 보여 주세요.</span></div>';
+    return h;
+  }
+  /* 말하고, 결과를 box에 표시. 다시 듣기 버튼(사용자 동작)으로 재시도 */
+  function speakInto(box, text, lang) {
+    if (box) box.innerHTML = soundHtml(null, lang);
+    return speak(text, lang).then(function (r) {
+      if (box) box.innerHTML = soundHtml(r, lang);
+      return r;
+    });
+  }
+  function chromeIntentUrl() {
+    var u = location.href.replace(/^https?:\/\//, '');
+    return 'intent://' + u + '#Intent;scheme=https;package=com.android.chrome;end';
+  }
   function aiUrl() { return (App.config && App.config.aiWorkerUrl) || ''; }
   function aiHeaders() {
     var code = '';
@@ -58,52 +105,83 @@
     document.head.appendChild(st);
   }
 
-  /* 번역: AI 워커가 있으면 워커, 없으면 MyMemory */
-  function translate(text, from, to) {
-    var url = aiUrl();
-    if (url) {
-      return fetch(url, {
-        method: 'POST',
-        headers: aiHeaders(),
-        body: JSON.stringify({ mode: 'text', text: text, from: from, to: to })
-      }).then(function (r) {
-        if (!r.ok) throw new Error('worker ' + r.status);
-        return r.json();
-      }).then(function (j) {
-        if (!j || !j.translation) throw new Error('empty');
-        return { translation: j.translation, pron: j.pron || '' };
-      });
-    }
+  /* 번역: AI 워커가 있으면 워커, 없으면 MyMemory → 실패 시 구글 번역(무료 주소) 한 번 더 */
+  function fetchT(url, opt, ms) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    opt = opt || {};
+    if (ctl) opt.signal = ctl.signal;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 9000);
+    return fetch(url, opt).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function unent(t) { var d = document.createElement('textarea'); d.innerHTML = t; return d.value; }
+  function viaMyMemory(text, from, to) {
     var q = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=' + from + '|' + to;
-    return fetch(q).then(function (r) {
+    return fetchT(q, {}, 9000).then(function (r) {
       if (!r.ok) throw new Error('mymemory ' + r.status);
       return r.json();
     }).then(function (j) {
       var t = j && j.responseData && j.responseData.translatedText;
-      if (!t || /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(t)) throw new Error('bad result');
-      // MyMemory가 HTML 엔티티로 줄 때가 있음
-      var d = document.createElement('textarea');
-      d.innerHTML = t;
-      return { translation: d.value, pron: '' };
+      if (!t || /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID LANGUAGE/i.test(t)) throw new Error('bad result');
+      t = unent(t).trim();
+      // 번역이 안 되고 원문 그대로 돌아오는 경우
+      if (!t || t === text.trim()) throw new Error('same');
+      if (to === 'ja' && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(t)) throw new Error('not ja');
+      return { translation: t, pron: '', via: 'mymemory' };
     });
   }
+  function viaGoogle(text, from, to) {
+    var q = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=' + from + '&tl=' + to + '&q=' + encodeURIComponent(text);
+    return fetchT(q, {}, 8000).then(function (r) {
+      if (!r.ok) throw new Error('gtx ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      var t = (j && j[0] || []).map(function (x) { return x && x[0] || ''; }).join('').trim();
+      if (!t) throw new Error('empty');
+      return { translation: t, pron: '', via: 'google' };
+    });
+  }
+  function translate(text, from, to) {
+    var url = aiUrl();
+    if (url) {
+      return fetchT(url, {
+        method: 'POST',
+        headers: aiHeaders(),
+        body: JSON.stringify({ mode: 'text', text: text, from: from, to: to })
+      }, 15000).then(function (r) {
+        if (!r.ok) throw new Error('worker ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        if (!j || !j.translation) throw new Error('empty');
+        return { translation: j.translation, pron: j.pron || '', via: 'ai' };
+      }).catch(function () { return viaMyMemory(text, from, to); });
+    }
+    return viaMyMemory(text, from, to).catch(function () { return viaGoogle(text, from, to); });
+  }
 
-  function showFull(text, sub) {
+  function showFull(text, sub, sayLang) {
     var old = document.querySelector('.fk-talk-full');
     if (old && old._close) old._close(); else if (old) old.remove();
     var el = document.createElement('div');
     el.className = 'fk-talk-full';
     el.innerHTML = '<div class="t">' + esc(text) + '</div>' +
       (sub ? '<div class="s">' + esc(sub) + '</div>' : '') +
-      '<button class="btn primary big" type="button">닫기</button>';
+      (sayLang ? '<button class="btn big" type="button" data-replay="1" style="margin-top:20px;min-width:240px;font-size:24px">🔊 다시 듣기</button>' +
+        '<div class="fk-talk-snd snd"></div>' : '') +
+      '<button class="btn primary big" type="button" data-close="1">닫기</button>';
     // 폰 뒤로 가기·Esc·닫기 버튼 모두 닫힘
     function onBack() { el.remove(); document.removeEventListener('keydown', onKey); }
     function onKey(e) { if (e.key === 'Escape') el._close(); }
     el._close = function () { onBack(); if (App.popBack) App.popBack(onBack); };
-    el.querySelector('button').onclick = el._close;
+    el.querySelector('[data-close]').onclick = el._close;
+    if (sayLang) {
+      var sb = el.querySelector('.snd');
+      el.querySelector('[data-replay]').onclick = function () { unlock(); speakInto(sb, text, sayLang); };
+      el._snd = sb;
+    }
     document.addEventListener('keydown', onKey);
     document.body.appendChild(el);
     if (App.pushBack) App.pushBack(onBack);
+    return el;
   }
 
   function render() {
@@ -114,6 +192,11 @@
     var phrases = (App.data && App.data.phrases) || [];
 
     var h = '<div class="fk-talk-wrap">';
+    if (isWebView()) {
+      h += '<div class="fk-talk-wv" id="fk-talk-wv">⚠️ <b>카톡(앱 안) 화면에서는 말하기·소리가 안 될 수 있어요.</b><br>크롬으로 열어 주세요.' +
+        '<a class="btn primary" id="fk-talk-wv-chrome" href="' + esc(chromeIntentUrl()) + '">크롬으로 열기</a>' +
+        '<div class="muted" style="font-size:16px;margin-top:6px">안 열리면: 오른쪽 위 ⋮ → <b>다른 브라우저로 열기</b></div></div>';
+    }
     if (SR) {
       h += '<div class="fk-talk-mic">' +
         '<button class="btn primary big" type="button" data-dir="ko">🇰🇷 한국어로 말하기 → 일본어</button>' +
@@ -162,21 +245,25 @@
       resEl.classList.add('show');
       if (from === 'ko') {
         resEl.innerHTML =
-          '<div class="fk-talk-small">' + esc(src) + '</div>' +
-          '<div class="fk-talk-big" lang="ja">' + esc(res.translation) + '</div>' +
+          '<div class="fk-talk-small">🇰🇷 ' + esc(src) + '</div>' +
+          '<div class="fk-talk-huge" lang="ja" id="fk-talk-ja">' + esc(res.translation) + '</div>' +
           (res.pron ? '<div class="fk-talk-pron">' + esc(res.pron) + '</div>' : '') +
+          '<div class="fk-talk-snd" id="fk-talk-snd"></div>' +
+          '<button class="btn fk-talk-replay" type="button" data-act="again">🔊 다시 듣기</button>' +
           '<div class="fk-talk-row">' +
-          '<button class="btn" type="button" data-act="again">🔊 다시 듣기</button>' +
-          '<button class="btn primary" type="button" data-act="show">상대에게 보여주기</button></div>';
-        speak(res.translation, 'ja-JP');
-        resEl.querySelector('[data-act=again]').onclick = function () { speak(res.translation, 'ja-JP'); };
-        resEl.querySelector('[data-act=show]').onclick = function () { showFull(res.translation); };
+          '<button class="btn primary" type="button" data-act="show">상대에게 크게 보여주기</button></div>';
+        var sndBox = resEl.querySelector('#fk-talk-snd');
+        speakInto(sndBox, res.translation, 'ja-JP');
+        resEl.querySelector('[data-act=again]').onclick = function () { unlock(); speakInto(sndBox, res.translation, 'ja-JP'); };
+        resEl.querySelector('[data-act=show]').onclick = function () { showFull(res.translation, src, 'ja-JP'); };
       } else {
         resEl.innerHTML =
-          '<div class="fk-talk-big">' + esc(res.translation) + '</div>' +
-          '<div class="fk-talk-small" lang="ja">' + esc(src) + '</div>' +
-          '<div class="fk-talk-row"><button class="btn" type="button" data-act="again">🔊 한국어로 듣기</button></div>';
-        resEl.querySelector('[data-act=again]').onclick = function () { speak(res.translation, 'ko-KR'); };
+          '<div class="fk-talk-huge">' + esc(res.translation) + '</div>' +
+          '<div class="fk-talk-small" lang="ja">🇯🇵 ' + esc(src) + '</div>' +
+          '<div class="fk-talk-snd" id="fk-talk-snd"></div>' +
+          '<button class="btn fk-talk-replay" type="button" data-act="again">🔊 한국어로 듣기</button>';
+        var sndKo = resEl.querySelector('#fk-talk-snd');
+        resEl.querySelector('[data-act=again]').onclick = function () { unlock(); speakInto(sndKo, res.translation, 'ko-KR'); };
       }
       resEl.scrollIntoView && resEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -202,52 +289,78 @@
     }
     App.talkTranslate = doTranslate; // 다른 곳에서 쓰거나 시험용
 
-    root.querySelector('#fk-talk-go-ko').onclick = function () { doTranslate(txt.value, 'ko'); };
-    root.querySelector('#fk-talk-go-ja').onclick = function () { doTranslate(txt.value, 'ja'); };
+    root.querySelector('#fk-talk-go-ko').onclick = function () { unlock(); doTranslate(txt.value, 'ko'); };
+    root.querySelector('#fk-talk-go-ja').onclick = function () { unlock(); doTranslate(txt.value, 'ja'); };
 
-    // 음성 인식
+    // 음성 인식 (v3: 최종 결과가 안 와도 마지막 들은 말로 번역, 실패는 크게 안내)
+    function recFail(msg, extra) {
+      resEl.classList.add('show');
+      resEl.innerHTML = '<div class="fk-talk-err" style="font-size:21px"><b>' + msg + '</b>' + (extra ? '<br>' + extra : '') +
+        '</div><div class="muted" style="margin-top:8px;font-size:17px">또는 아래 입력칸에 써서 번역하거나, 자주 쓰는 말을 눌러 주세요.</div>';
+      resEl.scrollIntoView && resEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     if (SR) {
-      var rec = null, active = null;
+      var rec = null;
       root.querySelectorAll('.fk-talk-mic .btn').forEach(function (b) {
+        var label = b.textContent;
         b.onclick = function () {
           var dir = b.getAttribute('data-dir');
-          if (rec) { try { rec.stop(); } catch (e) {} return; }
-          try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
-          var finalText = '';
-          rec = new SR();
-          rec.lang = dir === 'ko' ? 'ko-KR' : 'ja-JP';
-          rec.interimResults = true;
-          rec.continuous = false;
-          rec.maxAlternatives = 1;
-          active = b;
-          var label = b.textContent;
+          if (rec) { var r0 = rec; try { r0.stop(); } catch (e) {} if (r0._forceEnd) setTimeout(r0._forceEnd, 2500); return; }
+          // 버튼 누름(사용자 동작) 안에서 소리 엔진을 깨워 둔다 → 번역 뒤 자동 재생이 막히지 않음
+          unlock();
+          var finalText = '', lastInterim = '', errCode = '', ended = false, gotAny = false;
+          var me = new SR();
+          rec = me;
+          me.lang = dir === 'ko' ? 'ko-KR' : 'ja-JP';
+          me.interimResults = true;
+          me.continuous = false;
+          me.maxAlternatives = 1;
           b.classList.add('fk-talk-listening');
-          b.textContent = dir === 'ko' ? '🎙️ 듣는 중… (누르면 끝)' : '🎙️ 일본어 듣는 중… (누르면 끝)';
+          b.textContent = dir === 'ko' ? '🎙️ 듣는 중… (말 끝나면 누르기)' : '🎙️ 일본어 듣는 중… (끝나면 누르기)';
           liveEl.textContent = '';
-          rec.onresult = function (ev) {
-            var interim = '';
-            for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          me.onresult = function (ev) {
+            gotAny = true;
+            var fin = '', interim = '';
+            // 안드로이드는 resultIndex가 엉키는 경우가 있어 전체를 다시 모은다
+            for (var i = 0; i < ev.results.length; i++) {
               var r = ev.results[i];
-              if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+              if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
             }
-            liveEl.textContent = finalText + interim;
+            if (fin) finalText = fin;
+            if (interim) lastInterim = interim;
+            liveEl.textContent = (finalText + (interim ? ' ' + interim : '')).trim();
           };
-          rec.onerror = function (ev) {
-            var e = ev && ev.error;
-            if (e === 'not-allowed' || e === 'service-not-allowed') toast('마이크 권한을 허용해 주세요');
-            else if (e === 'network') toast('음성 인식에 인터넷이 필요해요');
-            else if (e === 'no-speech') toast('말소리가 안 들렸어요');
-          };
-          rec.onend = function () {
+          me.onerror = function (ev) { errCode = (ev && ev.error) || 'unknown'; };
+          function finish() {
+            if (ended) return; ended = true;
+            if (rec === me) rec = null;
             b.classList.remove('fk-talk-listening');
             b.textContent = label;
-            rec = null; active = null;
-            var t = (finalText || liveEl.textContent || '').trim();
-            if (t) { txt.value = t; doTranslate(t, dir); }
-          };
-          try { rec.start(); } catch (e) {
-            b.classList.remove('fk-talk-listening'); b.textContent = label; rec = null;
-            toast('음성 인식을 시작하지 못했어요');
+            var t = (finalText || lastInterim || '').trim();
+            App.lastRec = { text: t, error: errCode, final: !!finalText };
+            if (t) { txt.value = t; doTranslate(t, dir); return; }
+            if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+              recFail('🎙️ 마이크를 쓸 수 없어요',
+                isWebView() ? '카톡 안 화면에서는 마이크가 안 돼요. 위의 <b>[크롬으로 열기]</b>를 눌러 주세요.'
+                  : '주소창 왼쪽 자물쇠 → 권한 → <b>마이크 허용</b>을 켜 주세요.');
+            } else if (errCode === 'network') {
+              recFail('📶 음성 인식에 인터넷이 필요해요', '와이파이·데이터를 확인해 주세요.');
+            } else if (errCode === 'audio-capture') {
+              recFail('🎙️ 마이크를 찾지 못했어요', '다른 앱(통화·녹음)이 마이크를 쓰고 있으면 닫아 주세요.');
+            } else if (errCode === 'aborted') {
+              liveEl.textContent = '';
+            } else {
+              recFail('👂 말소리를 못 알아들었어요', '버튼을 누르고 <b>폰에 입을 가까이</b> 대고 또박또박 다시 말해 주세요.');
+            }
+          }
+          me._forceEnd = finish;
+          me.onend = finish;
+          // 안드로이드: onend가 아예 안 오는 경우 대비 — 15초 뒤 강제로 끝냄
+          setTimeout(function () { if (!ended) { try { me.abort(); } catch (e) {} setTimeout(finish, 800); } }, 15000);
+          try { me.start(); } catch (e) {
+            ended = true; rec = null;
+            b.classList.remove('fk-talk-listening'); b.textContent = label;
+            recFail('🎙️ 음성 인식을 시작하지 못했어요', isWebView() ? '크롬으로 열어 주세요.' : '잠시 뒤 다시 눌러 주세요.');
           }
         };
       });
@@ -258,8 +371,9 @@
       b.onclick = function () {
         var p = phrases[+b.getAttribute('data-i')];
         if (!p) return;
-        speak(p.ja, 'ja-JP');
-        showFull(p.ja, p.ko + (p.pron ? ' · ' + p.pron : ''));
+        unlock();
+        var full = showFull(p.ja, p.ko + (p.pron ? ' · ' + p.pron : ''), 'ja-JP');
+        speakInto(full && full._snd, p.ja, 'ja-JP');
       };
     });
 
