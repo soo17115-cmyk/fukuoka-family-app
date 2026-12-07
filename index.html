@@ -2,6 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script>
+/* 카톡 안 브라우저에서 열리면 폰 기본 브라우저(크롬)로 넘김 — 위치 권한·홈 화면 설치가 되도록 (v1) */
+(function(){try{if(/KAKAOTALK/i.test(navigator.userAgent)){location.replace('kakaotalk://web/openExternal?url='+encodeURIComponent(location.href));}}catch(e){}})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>후쿠오카 가족여행</title>
 <meta name="theme-color" content="#1b2a4a">
