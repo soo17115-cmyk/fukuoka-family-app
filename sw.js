@@ -1,13 +1,14 @@
 /* 후쿠오카 가족여행 서비스 워커 — 앱 파일: 네트워크 먼저 → 실패 시 캐시 / 지도 타일: 캐시 먼저 */
-var CACHE = 'fk-v4';
+var CACHE = 'fk-v5';
 var TILES = 'fk-tiles';
 var TILE_MAX = 1500;
 var LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 
 var PRECACHE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'config.js', 'data.enc.js',
-  'js/app.js', 'js/map.js', 'js/talk.js', 'js/transit.js', 'js/tools.js', 'js/chat.js',
-  'icons/icon-192.png', 'icons/icon-512.png'
+  'js/app.js', 'js/map.js', 'js/talk.js', 'js/transit.js', 'js/tools.js', 'js/reco.js', 'js/chat.js',
+  'data/reco.json', // 추천 6개 메뉴: 인터넷이 없어도 열리게 미리 저장 (받을 때는 네트워크 먼저 → 실패하면 이 저장본)
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 var LEAFLET_FILES = [
   LEAFLET + 'leaflet.css', LEAFLET + 'leaflet.js',
@@ -16,15 +17,15 @@ var LEAFLET_FILES = [
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
-    // 하나가 실패해도 나머지는 저장되도록 따로따로 넣는다
+    // 파일마다 따로 받는다. 하나가 없거나(404) 실패해도 나머지는 저장되고 설치는 끝까지 간다
     var own = PRECACHE.map(function (u) {
-      return c.add(new Request(u, { cache: 'reload' })).catch(function () {});
+      return fetch(new Request(u, { cache: 'reload' })).then(function (r) { if (r && r.ok) return c.put(u, r); }).catch(function () {});
     });
     var ext = LEAFLET_FILES.map(function (u) {
       return fetch(u, { mode: 'cors' }).then(function (r) { if (r.ok) return c.put(u, r); }).catch(function () {});
     });
     return Promise.all(own.concat(ext));
-  }).then(function () { return self.skipWaiting(); }));
+  }).catch(function () {}).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {

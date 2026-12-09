@@ -7,13 +7,14 @@
 (function(){try{if(/KAKAOTALK/i.test(navigator.userAgent)){location.replace('kakaotalk://web/openExternal?url='+encodeURIComponent(location.href));}}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>후쿠오카 가족여행</title>
+<title>우리 가족 후쿠오카</title>
 <meta name="theme-color" content="#1b2a4a">
 <meta name="description" content="후쿠오카 가족여행 지도·일정·통역 도우미">
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -28,7 +29,7 @@
 <!-- 잠금 화면 -->
 <div id="lock" role="dialog" aria-label="비밀번호 입력">
   <div class="lock-box">
-    <h1 class="lock-title">후쿠오카 가족여행 🇯🇵</h1>
+    <h1 class="lock-title">우리 가족 후쿠오카 🇯🇵</h1>
     <p class="lock-msg" id="lockMsg">비밀번호 4자리를 눌러 주세요</p>
     <div class="dots" id="lockDots" aria-live="polite">
       <span></span><span></span><span></span><span></span>
@@ -84,11 +85,12 @@
 <script src="js/talk.js"></script>
 <script src="js/transit.js"></script>
 <script src="js/tools.js"></script>
+<script src="js/reco.js"></script>
 <script src="js/chat.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
   });
 }
 </script>

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var App = window.App = window.App || {};
-  var VERSION = 'v4 2026-12-07';
+  var VERSION = 'v5 2026-12-09';
 
   var CSS = [
     '.fk-tools-wrap{display:flex;flex-direction:column;gap:14px;padding:12px 12px 120px}',
@@ -169,9 +169,20 @@
   var SIGHT_CATS = ['온천', '아이들', '쇼핑', '야경', '신사', '비 오는 날', '근교 당일치기'];
   var recoType = 'food', recoCat = '전체', lastSort = 0;
 
+  /* 옛 추천 목록(맛집·볼거리 60곳). #tab-reco를 스스로 덮어쓰지 않고 받은 자리(recoEl)에만 그린다.
+     추천 탭 6개 메뉴(reco.js)가 App.recoLegacy('food'|'sight', 자리)로 부른다. reco.js가 없으면 #tab-reco 전체에 그린다. */
+  var recoEl = null;
+  function recoAlive() { return !!recoEl && document.body.contains(recoEl); }
+  App.recoLegacy = function (type, mountEl) {
+    if (type === 'food' || type === 'sight') { if (type !== recoType) recoCat = '전체'; recoType = type; }
+    recoEl = mountEl || document.getElementById('tab-reco');
+    injectCss();
+    try { renderReco(); } catch (e) { console.error('[tools] 추천 목록', e); }
+    return recoEl;
+  };
   function renderReco() {
-    var root = document.getElementById('tab-reco');
-    if (!root) return;
+    var root = recoEl;
+    if (!recoAlive()) return;
     lastSort = Date.now();
     var all = (D().places || []).filter(function (p) { return (p.type || 'food') === recoType; });
     var cats = (recoType === 'food' ? FOOD_CATS : SIGHT_CATS).slice();
@@ -276,6 +287,7 @@
       '<li>크롬 오른쪽 위 ⋮ 메뉴를 누르세요.</li>' +
       '<li>"홈 화면에 추가"(또는 "앱 설치")를 누르세요.</li>' +
       '<li>"설치"를 누르면 홈 화면 아이콘으로 바로 열려요.</li></ol>' +
+      '<div class="fk-tools-row"><button class="btn" type="button" onclick="App.showInstallGuide&&App.showInstallGuide()">그림으로 보기 (갤럭시·아이폰)</button></div>' +
       '<div class="fk-tools-row"><button class="btn" type="button" id="fk-tools-refresh">🔄 데이터 다시 받기</button></div></div>';
 
     h += '</div>';
@@ -326,6 +338,7 @@
     injectCss();
     placeReg = [];
     renderPlan();
+    if (!recoAlive() && typeof App.renderRecoMenu !== 'function') recoEl = document.getElementById('tab-reco'); // reco.js가 없을 때만 직접
     renderReco();
     renderTools();
   }

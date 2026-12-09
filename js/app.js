@@ -352,7 +352,91 @@
     code = ''; drawDots();
   }
 
+
+  /* ---------- 홈 화면에 추가하는 법 (v5) ----------
+     홈 화면 앱으로 연 게 아니면 잠금 해제 뒤 처음 한 번 큰 카드로 보여 준다.
+     [알겠어요](또는 닫기)로 닫으면 fk_install_seen 저장 → 다시 강제로 띄우지 않는다.
+     다시 볼 때: App.showInstallGuide() */
+  function isStandalone() {
+    try { if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true; } catch (e) {}
+    return navigator.standalone === true;
+  }
+  App.isStandalone = isStandalone;
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  /* 폰 그림: 누를 곳 ①에 빨간 동그라미, 메뉴에서 누를 줄 ②에 빨간 테두리 */
+  function phoneSvg(o) {
+    var W = 240, H = 330, top = o.bar === 'top', esc = App.esc;
+    var barY = top ? 20 : H - 64, barH = 44, iy = barY + barH / 2;
+    var rowH = 38, mw = 172, mh = o.menu.length * rowH + 8;
+    var mx = Math.min(Math.max(o.iconX - mw + 22, 14), W - mw - 14);
+    var my = top ? barY + barH + 8 : barY - mh - 12;
+    var s = '<svg class="ig-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.alt) + '">' +
+      '<rect x="3" y="3" width="' + (W - 6) + '" height="' + (H - 6) + '" rx="28" fill="#ffffff" stroke="#1b2a4a" stroke-width="5"/>' +
+      '<rect x="12" y="' + barY + '" width="' + (W - 24) + '" height="' + barH + '" rx="10" fill="#eef1f6"/>';
+    if (top) {
+      s += '<rect x="22" y="' + (barY + 9) + '" width="' + (W - 84) + '" height="26" rx="13" fill="#ffffff" stroke="#d6dbe4"/>' +
+        '<text x="34" y="' + (barY + 27) + '" font-size="12" fill="#5b6474">' + esc(o.title) + '</text>' +
+        '<g fill="#374151"><circle cx="' + o.iconX + '" cy="' + (iy - 7) + '" r="2.4"/><circle cx="' + o.iconX + '" cy="' + iy + '" r="2.4"/><circle cx="' + o.iconX + '" cy="' + (iy + 7) + '" r="2.4"/></g>';
+    } else {
+      s += '<rect x="12" y="20" width="' + (W - 24) + '" height="32" rx="10" fill="#eef1f6"/>' +
+        '<text x="' + (W / 2) + '" y="41" font-size="12" fill="#5b6474" text-anchor="middle">' + esc(o.title) + '</text>' +
+        '<text x="26" y="' + (iy + 6) + '" font-size="18" fill="#9aa3b2">‹   ›</text>' +
+        '<g transform="translate(' + o.iconX + ',' + iy + ')" fill="none" stroke="#1d4ed8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M-7 -3 h-3 v14 h20 v-14 h-3"/><path d="M0 5 v-17 M-5 -7 l5 -5 l5 5"/></g>';
+    }
+    var cy = top ? my + mh + 16 : 66;
+    for (var k = 0; k < 3; k++) s += '<rect x="24" y="' + (cy + k * 22) + '" width="' + (k % 2 ? 120 : 170) + '" height="10" rx="5" fill="#eef1f6"/>';
+    s += '<circle cx="' + o.iconX + '" cy="' + iy + '" r="21" fill="none" stroke="#e11d48" stroke-width="4"/>' +
+      '<circle cx="' + (o.iconX - 21) + '" cy="' + (iy - 19) + '" r="11" fill="#e11d48"/><text x="' + (o.iconX - 21) + '" y="' + (iy - 14.5) + '" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text>' +
+      '<rect x="' + mx + '" y="' + my + '" width="' + mw + '" height="' + mh + '" rx="12" fill="#ffffff" stroke="#b6bdc9" stroke-width="1.5"/>';
+    o.menu.forEach(function (t, i) {
+      var ry = my + 4 + i * rowH;
+      if (i === o.hi) {
+        s += '<rect x="' + (mx + 4) + '" y="' + (ry + 2) + '" width="' + (mw - 8) + '" height="' + (rowH - 4) + '" rx="9" fill="#ffe4e9" stroke="#e11d48" stroke-width="3"/>' +
+          '<circle cx="' + (mx + 4) + '" cy="' + (ry + 4) + '" r="11" fill="#e11d48"/><text x="' + (mx + 4) + '" y="' + (ry + 8.5) + '" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text>';
+      }
+      s += '<text x="' + (mx + 18) + '" y="' + (ry + 24) + '" font-size="14" font-weight="' + (i === o.hi ? 800 : 400) + '" fill="' + (i === o.hi ? '#111827' : '#7b8494') + '">' + esc(t) + '</text>';
+    });
+    return s + '</svg>';
+  }
+  function installPart(kind) {
+    if (kind === 'ios') {
+      return '<div class="ig-how"><span class="ig-dev">아이폰</span>사파리 아래 <b>공유 버튼</b> → <b>홈 화면에 추가</b></div>' +
+        phoneSvg({ bar: 'bottom', iconX: 120, title: '사파리', menu: ['복사', '홈 화면에 추가', '즐겨찾기 추가'], hi: 1, alt: '사파리 아래 가운데 공유 버튼을 누르고 홈 화면에 추가를 누릅니다' }) +
+        '<p class="ig-note">마지막에 오른쪽 위 <b>추가</b>를 누르면 끝이에요. 크롬·카톡에서 열었다면 사파리로 열어서 해 주세요.</p>';
+    }
+    return '<div class="ig-how"><span class="ig-dev">갤럭시</span>크롬 오른쪽 위 <b>점 세 개(⋮)</b> → <b>홈 화면에 추가</b></div>' +
+      phoneSvg({ bar: 'top', iconX: 206, title: '크롬', menu: ['새 탭', '홈 화면에 추가', '설정'], hi: 1, alt: '크롬 오른쪽 위 점 세 개를 누르고 홈 화면에 추가를 누릅니다' }) +
+      '<p class="ig-note">마지막에 <b>설치</b>(또는 추가)를 누르면 끝이에요.</p>';
+  }
+  var installOpen = false;
+  App.showInstallGuide = function () {
+    var first = isIOS() ? 'ios' : 'android', other = first === 'ios' ? 'android' : 'ios';
+    var el = App.sheet('<div class="ig">' +
+      '<h2 class="ig-title">홈 화면에 추가하는 법</h2>' +
+      '<p class="ig-p">한 번만 해 두면 홈 화면 아이콘으로 앱처럼 크게 열리고, 인터넷이 없어도 일정·추천 목록이 열려요.</p>' +
+      installPart(first) +
+      '<details class="ig-other"><summary>' + (other === 'ios' ? '아이폰은 이렇게' : '갤럭시는 이렇게') + '</summary>' + installPart(other) + '</details>' +
+      '<button type="button" class="btn primary block" id="igOk">알겠어요</button></div>');
+    installOpen = true;
+    el.querySelector('#igOk').addEventListener('click', function () { lsSet('fk_install_seen', '1'); App.closeSheet(); });
+    return el;
+  };
+  // ✕·바깥·뒤로 가기로 닫아도 '봤음'으로 적는다 (다시 강제로 띄우지 않기)
+  App.on('sheet', function (open) {
+    if (!open && installOpen) { installOpen = false; lsSet('fk_install_seen', '1'); }
+  });
+  function maybeInstallGuide() {
+    if (isStandalone() || lsGet('fk_install_seen') || App.isKakao()) return;
+    if (sheetOpen || document.hidden) return; // 다른 카드가 떠 있으면 이번에는 넘어간다(다음에 열 때 다시)
+    App.showInstallGuide();
+  }
+
   /* ---------- 앱 열기 ---------- */
+  var openedOnce = false;
   function openApp(data) {
     App.data = data;
     document.getElementById('lock').hidden = true;
@@ -364,6 +448,7 @@
     App.emit('ready', data);
     // 모듈이 ready에서 화면을 만든 뒤 현재 탭을 한 번 더 알려 준다 (Leaflet invalidateSize용)
     setTimeout(function () { App.emit('tab', App.tab); }, 60);
+    if (!openedOnce) { openedOnce = true; setTimeout(maybeInstallGuide, 700); }
   }
 
   function start() {
