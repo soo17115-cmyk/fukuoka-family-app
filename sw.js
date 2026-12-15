@@ -1,12 +1,12 @@
 /* 후쿠오카 가족여행 서비스 워커 — 앱 파일: 네트워크 먼저 → 실패 시 캐시 / 지도 타일: 캐시 먼저 */
-var CACHE = 'fk-v5';
+var CACHE = 'fk-v6';
 var TILES = 'fk-tiles';
 var TILE_MAX = 1500;
 var LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 
 var PRECACHE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'config.js', 'data.enc.js',
-  'js/app.js', 'js/map.js', 'js/talk.js', 'js/transit.js', 'js/tools.js', 'js/reco.js', 'js/chat.js',
+  'js/app.js', 'js/map.js', 'js/phrases50.js', 'js/talk.js', 'js/onsen.js', 'js/transit.js', 'js/tools.js', 'js/reco.js', 'js/chat.js',
   'data/reco.json', // 추천 6개 메뉴: 인터넷이 없어도 열리게 미리 저장 (받을 때는 네트워크 먼저 → 실패하면 이 저장본)
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];

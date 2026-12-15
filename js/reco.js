@@ -8,10 +8,10 @@
 
   var LS_MENU = 'fk_reco_menu', LS_BOUGHT = 'fk_bought', LS_RECO = 'fk_reco';
   var DEFAULT_MENUS = [
-    { id: 'taxfree', title: '면세 안내' }, { id: 'food', title: '맛집' }, { id: 'spots', title: '여행지' },
+    { id: 'must', title: '꼭 살 것 (가족 4명)' }, { id: 'taxfree', title: '면세 안내' }, { id: 'food', title: '맛집' }, { id: 'spots', title: '여행지' },
     { id: 'gifts', title: '선물·특산품' }, { id: 'cheap', title: '일본에서 싼 것' }, { id: 'only', title: '한국에서 못 사는 것' }
   ];
-  var ICON = { taxfree: '🧾', food: '🍜', spots: '🗺️', gifts: '🎁', cheap: '💴', only: '⭐' };
+  var ICON = { must: '🛍️', taxfree: '🧾', food: '🍜', spots: '🗺️', gifts: '🎁', cheap: '💴', only: '⭐' };
   var LEGACY_TITLE = { food: '맛집 전체 목록', sight: '볼거리 전체 목록' };
 
   /* ---------- 공용 ---------- */
@@ -224,7 +224,25 @@
       else todo += card(menu, it, i);
     });
     if (!arr(menu.items).length) return '<div class="rc-empty">아직 목록이 없어요.</div>';
-    return todo + (nDone ? '<div class="rc-div">산 것 ' + nDone + '개</div>' + done : '');
+    /* v6: groups가 있으면(꼭 살 것) 사람별로 묶어서 보여 준다 */
+    if (arr(menu.groups).length) {
+      todo = '';
+      var seen = {};
+      arr(menu.groups).concat(['']).forEach(function (g) {
+        var part = '';
+        arr(menu.items).forEach(function (it, i) {
+          if (!it || seen[i]) return;
+          if (g !== '' && it.group !== g) return;
+          seen[i] = 1;
+          if (canBuy(menu, it) && bought[itemKey(menu, it, i)]) return;
+          part += card(menu, it, i);
+        });
+        if (part) todo += (g ? '<h3 class="rc-group">' + esc(g) + '</h3>' : '') + part;
+      });
+    }
+    var notes = arr(menu.notes).length ? '<div class="card"><h3 class="rc-h3">알아둘 것</h3><ul class="rc-notes">' +
+      arr(menu.notes).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div>' : '';
+    return todo + (nDone ? '<div class="rc-div">산 것 ' + nDone + '개</div>' + done : '') + notes;
   }
   function guideHtml(menu) {
     var h = '';

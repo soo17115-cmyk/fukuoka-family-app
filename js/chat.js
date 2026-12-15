@@ -1,4 +1,4 @@
-/* 후쿠오카 가족여행 — Claude 대화창 (v4 2026-12-07)
+/* 후쿠오카 가족여행 — Claude 대화창 (v6 2026-12-15: 📷 메뉴·간판 사진 번역 빠른 버튼 + 첫 화면 예시 질문)
    - 모든 화면 왼쪽 아래 'Claude' 버튼(🏠 숙소로와 같은 줄, 반대쪽) → 전체 화면 대화창
    - 서버: App.config.aiWorkerUrl + '/chat', '/status' · 헤더 X-Family-Code = localStorage fk_pw
    - 기간: Asia/Tokyo 12/20 시험일, 12/21~24 열림 (window.FK_CHAT_NOW 로 시각 바꿔 시험)
@@ -13,6 +13,15 @@
   var MAX_LOG = 100;     // 폰에 남기는 말풍선 수
   var SEND_TURNS = 10;   // 서버로 보내는 최근 말 수
   var TIMEOUT = 60000;
+  /* 사진 번역 빠른 버튼: 사진만 고르면 이 요청과 함께 바로 보낸다 (말풍선에는 TR_SHOW만 보임) */
+  var TR_Q = '이 사진에 있는 일본어(메뉴·간판·안내문)를 한국어로 번역해 줘. 메뉴면 음식 설명과 가격(엔)을 표처럼 줄마다 정리하고, 아이가 먹기 좋은 것과 주의할 것(매운 것·날것·술)을 알려 줘.';
+  var TR_SHOW = '메뉴·간판 번역해 줘';
+  var EXAMPLES = [
+    '오늘 일정 알려 줘',
+    '지금 근처에 아이랑 먹을 라멘집 있어?',
+    '화장실이 어디냐고 일본어로 어떻게 말해?',
+    '숙소까지 어떻게 가?'
+  ];
 
   function lsGet(k) { return App.lsGet ? App.lsGet(k) : null; }
   function lsSet(k, v) { return App.lsSet ? App.lsSet(k, v) : false; }
@@ -94,6 +103,25 @@
       '.fk-chat-rem:empty{display:none}',
       '.fk-chat-list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px 10px 16px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}',
       '.fk-chat-empty{color:#5b6474;font-size:19px;line-height:1.6;padding:8px 6px}',
+      '.fk-chat-empty p{margin:0 0 10px}',
+      /* 사진 번역 빠른 버튼 (첫 화면 큰 것 · 입력칸 위 한 줄) */
+      '.fk-chat-big{display:block;width:100%;min-height:88px;padding:12px 14px;border:0;border-radius:18px;background:#1d4ed8;color:#fff;font-size:23px;font-weight:800;line-height:1.3;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(29,78,216,.3);touch-action:manipulation}',
+      '.fk-chat-big small{display:block;font-size:16px;font-weight:600;opacity:.95;margin-top:4px}',
+      '.fk-chat-big:active,.fk-chat-quick:active{transform:scale(.98)}',
+      '.fk-chat-empty .fk-chat-eg-l{font-size:17px;font-weight:700;color:#374151;margin:16px 0 8px}',
+      '.fk-chat-chips{display:flex;flex-direction:column;gap:8px}',
+      '.fk-chat-chips button{min-height:56px;padding:8px 14px;border:2px solid #d6dbe4;border-radius:16px;background:#fff;color:#1b2a4a;font-size:19px;font-weight:700;text-align:left;line-height:1.35;cursor:pointer;font-family:inherit;touch-action:manipulation}',
+      '.fk-chat-quick{display:block;width:100%;min-height:56px;margin:0 0 8px;padding:0 10px;border:0;border-radius:14px;background:#1d4ed8;color:#fff;font-size:20px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;touch-action:manipulation}',
+      '.fk-chat-quick:disabled{opacity:.45;cursor:default}',
+      '.fk-chat.empty .fk-chat-quick{display:none}',
+      /* 찍기 / 고르기 선택 */
+      '.fk-chat-pick{position:absolute;inset:0;z-index:5;background:rgba(17,24,39,.55);display:flex;align-items:flex-end}',
+      '.fk-chat-pick[hidden]{display:none}',
+      '.fk-chat-pick-box{width:100%;background:#fff;border-radius:20px 20px 0 0;padding:16px 12px calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:10px}',
+      '.fk-chat-pick-t{font-size:21px;font-weight:800;color:#1b2a4a;margin:0 0 2px;text-align:center}',
+      '.fk-chat-pick-box button{min-height:68px;border:0;border-radius:16px;background:#1b2a4a;color:#fff;font-size:22px;font-weight:800;cursor:pointer;font-family:inherit;touch-action:manipulation}',
+      '.fk-chat-pick-box button.alt{background:#fff;color:#1b2a4a;border:2px solid #1b2a4a}',
+      '.fk-chat-pick-box button.no{min-height:56px;background:#eef1f8;color:#374151;font-size:19px}',
       '.fk-chat-msg{max-width:88%;padding:10px 14px;border-radius:18px;font-size:21px;line-height:1.55;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}',
       '.fk-chat-msg.u{align-self:flex-end;background:#1b2a4a;color:#fff;border-bottom-right-radius:6px}',
       '.fk-chat-msg.a{align-self:flex-start;background:#fff;border:1px solid #d6dbe4;border-bottom-left-radius:6px}',
@@ -131,6 +159,8 @@
 
   /* ---------- 화면 만들기 ---------- */
   var root, listEl, inEl, liveEl, pendEl, footEl, remEl, bandEl, whoBox, ttsBtn, micBtn, photoBtn, sendBtn, fileEl;
+  var camEl, quickBtn, pickEl; // 찍기용 입력 · 입력칸 위 사진 번역 버튼 · 찍기/고르기 선택 화면
+  var pickMode = 'attach';     // 'attach' = 사진만 붙이기, 'translate' = 고르면 바로 번역 요청
   var pending = null;   // {b64, thumb}
   var sending = false;
   var remaining = null; // {chat, photo}
@@ -172,8 +202,20 @@
       '<div class="fk-chat-band" hidden></div>' +
       '<div class="fk-chat-rem" aria-live="polite"></div>' +
       '<div class="fk-chat-list" aria-live="polite"></div>' +
-      '<div class="fk-chat-foot"></div>';
+      '<div class="fk-chat-foot"></div>' +
+      '<div class="fk-chat-pick" hidden><div class="fk-chat-pick-box" role="group" aria-label="사진 번역: 찍기 또는 고르기">' +
+        '<p class="fk-chat-pick-t">📷 메뉴·간판 사진 번역</p>' +
+        '<button type="button" data-p="cam">📸 지금 찍기</button>' +
+        '<button type="button" class="alt" data-p="album">🖼️ 앨범에서 고르기</button>' +
+        '<button type="button" class="no" data-p="no">취소</button>' +
+      '</div></div>';
     document.body.appendChild(root);
+
+    pickEl = root.querySelector('.fk-chat-pick');
+    pickEl.onclick = function (e) { if (e.target === pickEl) closePick(); }; // 어두운 바깥을 누르면 닫기
+    pickEl.querySelector('[data-p=no]').onclick = closePick;
+    pickEl.querySelector('[data-p=cam]').onclick = function () { pickFile(camEl); };
+    pickEl.querySelector('[data-p=album]').onclick = function () { pickFile(fileEl); };
 
     listEl = root.querySelector('.fk-chat-list');
     footEl = root.querySelector('.fk-chat-foot');
@@ -231,7 +273,7 @@
     var p = period();
     bandEl.hidden = !(p === 'test' && !why);
     if (!bandEl.hidden) { bandEl.className = 'fk-chat-band test'; bandEl.textContent = '🧪 오늘은 시험일이에요 (정식은 12/21~24)'; }
-    if (why) { inEl = liveEl = pendEl = micBtn = photoBtn = sendBtn = fileEl = null; stopMic(); }
+    if (why) { inEl = liveEl = pendEl = micBtn = photoBtn = sendBtn = fileEl = camEl = quickBtn = null; stopMic(); closePick(); }
     if (why === 'ready') {
       footEl.innerHTML = '<div class="fk-chat-lock">🛠️ 준비 중이에요<small>Claude 대화는 아직 연결 전이에요. 통역 탭은 지금도 쓸 수 있어요.</small></div>';
       return;
@@ -241,6 +283,7 @@
       return;
     }
     footEl.innerHTML =
+      '<button type="button" class="fk-chat-quick" data-a="tr">📷 메뉴·간판 사진 번역</button>' +
       '<div class="fk-chat-pend" hidden></div>' +
       '<textarea class="fk-chat-in" rows="1" placeholder="궁금한 것을 써 주세요" aria-label="질문 입력"></textarea>' +
       '<div class="fk-chat-live" aria-live="polite"></div>' +
@@ -249,7 +292,8 @@
         '<button type="button" data-a="photo">📷 사진</button>' +
         '<button type="button" class="send" data-a="send">보내기 ➤</button>' +
       '</div>' +
-      '<input type="file" accept="image/*" class="fk-chat-file">';
+      '<input type="file" accept="image/*" class="fk-chat-file">' +
+      '<input type="file" accept="image/*" capture="environment" class="fk-chat-cam">';
     inEl = footEl.querySelector('.fk-chat-in');
     liveEl = footEl.querySelector('.fk-chat-live');
     pendEl = footEl.querySelector('.fk-chat-pend');
@@ -258,11 +302,18 @@
     sendBtn = footEl.querySelector('[data-a=send]');
     fileEl = footEl.querySelector('.fk-chat-file');
     sendBtn.onclick = function () { send(); };
-    photoBtn.onclick = function () { fileEl.click(); };
-    fileEl.onchange = function () {
-      var f = fileEl.files && fileEl.files[0];
-      fileEl.value = '';
-      if (f) attachPhoto(f);
+    camEl = footEl.querySelector('.fk-chat-cam');
+    quickBtn = footEl.querySelector('.fk-chat-quick');
+    quickBtn.onclick = startTranslate;
+    photoBtn.onclick = function () { pickMode = 'attach'; fileEl.click(); };
+    fileEl.onchange = camEl.onchange = function () {
+      var f = this.files && this.files[0];
+      this.value = '';
+      var mode = pickMode;
+      pickMode = 'attach';
+      if (!f) return;
+      if (mode === 'translate') attachPhoto(f, function () { send(TR_Q, { show: TR_SHOW, quick: true }); });
+      else attachPhoto(f);
     };
     micBtn.onclick = mic;
     inEl.addEventListener('input', grow);
@@ -284,6 +335,53 @@
     if (sendBtn) { sendBtn.disabled = b; sendBtn.textContent = b ? '기다려요…' : '보내기 ➤'; }
     if (photoBtn) photoBtn.disabled = b;
     if (micBtn) micBtn.disabled = b;
+    if (quickBtn) quickBtn.disabled = b;
+  }
+
+  /* ---------- 사진 번역 빠른 버튼 ---------- */
+  var PHOTO_LIMIT_HTML = '📷 오늘 사진 질문은 다 썼어요. 글이나 🎤 말로는 계속 물어볼 수 있어요.';
+  /* 잠겨 있으면 이유를 말풍선으로 알려 주고 true */
+  function lockNote() {
+    var why = lockReason();
+    if (why === 'ready') {
+      note('🛠️ 준비 중이에요.<br>Claude 대화는 아직 연결 전이에요. 통역 탭은 지금도 쓸 수 있어요.', [['🗣️ 통역 탭으로', goTalk]]);
+      return true;
+    }
+    if (why === 'closed') {
+      note('🔒 여행 기간에만 열려요 (12/21~24)<br>통역 탭과 자주 쓰는 말은 언제나 쓸 수 있어요.', [['🗣️ 통역 탭으로', goTalk]]);
+      return true;
+    }
+    return false;
+  }
+  function needWho() {
+    if (curWho()) return false;
+    whoBox.classList.add('need');
+    App.toast('누가 말하는지 먼저 눌러 주세요');
+    return true;
+  }
+  /* 카메라를 열기 전에 미리 걸러서, 찍고 나서 헛수고가 되지 않게 한다 */
+  function startTranslate() {
+    if (lockNote()) return;
+    if (sending) { App.toast('대답을 기다리는 중이에요'); return; }
+    if (needWho()) return;
+    if (navigator.onLine === false) { offlineNote(); return; }
+    if (remaining && remaining.photo === 0) { note(PHOTO_LIMIT_HTML); return; }
+    if (!fileEl || !camEl) return;
+    clearNote();
+    pickEl.hidden = false;
+  }
+  function closePick() { if (pickEl) pickEl.hidden = true; }
+  function pickFile(input) {
+    closePick();
+    if (!input) return;
+    pickMode = 'translate';
+    input.click(); // 누른 그 자리에서 바로 열어야 폰이 막지 않는다
+  }
+  /* 예시 질문 칩: 누르면 바로 보낸다 (누가 말하는지 안 골랐으면 입력칸에 채워 둠) */
+  function askExample(text) {
+    if (lockNote()) return;
+    if (sending) { App.toast('대답을 기다리는 중이에요'); return; }
+    send(text);
   }
   function drawRemaining() {
     if (!remaining || typeof remaining.chat !== 'number') { remEl.textContent = ''; return; }
@@ -297,15 +395,25 @@
     if (m.role === 'user') {
       body += '<span class="who">' + esc(m.who || '') + '</span>';
       if (m.photo) body += (m.img ? '<img alt="보낸 사진" src="' + esc(m.img) + '">' : '') + '<span class="ph">📷 사진</span>' + (m.text ? '\n' : '');
-      body += esc(m.text || '');
+      body += esc(m.show || m.text || '');
       return '<div class="fk-chat-msg u">' + body + '</div>';
     }
     return '<div class="fk-chat-msg a"><span class="who">Claude</span>' + esc(m.text || '') +
       '<div><button type="button" class="fk-chat-say" data-say="1">🔊 듣기</button></div></div>';
   }
   function drawList() {
+    root.classList.toggle('empty', !log.length);
     if (!log.length) {
-      listEl.innerHTML = '<div class="fk-chat-empty">여행 중에 궁금한 걸 물어보세요.<br>예) “지금 근처에 아이랑 먹을 라멘집 있어?” · “이 간판 무슨 뜻이야?”(📷 사진)</div>';
+      listEl.innerHTML = '<div class="fk-chat-empty">' +
+        '<p>여행 중에 궁금한 걸 물어보세요.</p>' +
+        '<button type="button" class="fk-chat-big" data-a="tr">📷 메뉴·간판 사진 번역<small>찍거나 고르면 바로 한국어로 알려 줘요</small></button>' +
+        '<p class="fk-chat-eg-l">이렇게 물어봐요 (누르면 바로 보내요)</p>' +
+        '<div class="fk-chat-chips">' + EXAMPLES.map(function (q, i) { return '<button type="button" data-eg="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
+      '</div>';
+      listEl.querySelector('.fk-chat-big').onclick = startTranslate;
+      listEl.querySelectorAll('[data-eg]').forEach(function (b) {
+        b.onclick = function () { askExample(EXAMPLES[+b.getAttribute('data-eg')]); };
+      });
     } else {
       listEl.innerHTML = log.map(msgHtml).join('');
       var says = listEl.querySelectorAll('[data-say]');
@@ -327,9 +435,7 @@
     noteEl.setAttribute('role', 'alert');
     noteEl.innerHTML = html + (actions && actions.length ? '<div class="fk-chat-act">' + actions.map(function (a, i) { return '<button type="button" data-i="' + i + '">' + esc(a[0]) + '</button>'; }).join('') + '</div>' : '');
     if (actions) noteEl.querySelectorAll('.fk-chat-act button').forEach(function (b) { b.onclick = actions[+b.getAttribute('data-i')][1]; });
-    var emp = listEl.querySelector('.fk-chat-empty');
-    if (emp) emp.remove();
-    listEl.appendChild(noteEl);
+    listEl.appendChild(noteEl); // 첫 화면(큰 버튼·예시 질문)은 지우지 않고 그 아래에 붙인다
     scrollEnd();
   }
   function goTalk() { close(); if (App.showTab) App.showTab('talk'); }
@@ -356,6 +462,7 @@
     root.hidden = true;
     isOpen = false;
     stopMic();
+    closePick();
   }
   function close() {
     hide();
@@ -398,7 +505,9 @@
     });
   }
 
-  function send(textOverride) {
+  /* opts.show = 말풍선에 보일 짧은 글, opts.quick = 사진 번역 빠른 버튼에서 온 요청 */
+  function send(textOverride, opts) {
+    opts = opts || {};
     if (sending || lockReason()) return;
     var who = curWho();
     var text = String(textOverride != null ? textOverride : (inEl ? inEl.value : '')).trim();
@@ -414,6 +523,7 @@
 
     var photo = pending;
     var m = { role: 'user', who: who, text: text, t: nowMs() };
+    if (opts.show) m.show = opts.show;
     if (photo) { m.photo = true; if (photo.thumb) m.img = photo.thumb; }
     log.push(m);
     var body = { who: who, messages: buildHistory(photo ? photo.b64 : null) };
@@ -469,7 +579,8 @@
       saveLog();
       drawList();
       if (code !== 'closed' && code !== 'code') {
-        if (inEl) { inEl.value = text; grow(); }
+        // 사진 번역 요청이 사진 한도에 걸렸으면 사진 없이 남는 긴 요청 글은 되돌리지 않는다
+        if (inEl && !(opts.quick && code === 'photo_limit')) { inEl.value = text; grow(); }
         if (photo && code !== 'photo_limit') { pending = photo; drawPending(); }
       }
       App.lastChatError = code; // 시험용
@@ -479,7 +590,7 @@
       } else if (code === 'limit') {
         note('🙏 오늘 질문을 다 썼어요. 내일 다시 열려요.<br>그동안 통역 탭은 계속 쓸 수 있어요.', [['🗣️ 통역 탭으로', goTalk]]);
       } else if (code === 'photo_limit') {
-        note('📷 오늘 사진 질문은 다 썼어요. 글이나 🎤 말로는 계속 물어볼 수 있어요.');
+        note(PHOTO_LIMIT_HTML);
       } else if (code === 'code') {
         note('🔑 가족 비밀번호를 다시 넣어야 해요.<br>아래 버튼을 누르고 비밀번호 4자리를 다시 눌러 주세요.', [['🔑 비밀번호 다시 넣기', function () {
           lsDel('fk_pw');
@@ -517,8 +628,9 @@
     g.drawImage(img, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', q);
   }
-  function attachPhoto(file) {
-    if (remaining && remaining.photo === 0) { note('📷 오늘 사진 질문은 다 썼어요. 글이나 🎤 말로는 계속 물어볼 수 있어요.'); return; }
+  /* then 이 있으면 사진 준비가 끝난 뒤 부른다(사진 번역 빠른 버튼 → 바로 보내기) */
+  function attachPhoto(file, then) {
+    if (remaining && remaining.photo === 0) { note(PHOTO_LIMIT_HTML); return; }
     App.toast('사진 줄이는 중…', 1500);
     readImg(file).then(function (x) {
       var big = draw(x.img, 1280, 0.8).split(',')[1];
@@ -528,6 +640,7 @@
       pending = { b64: big, thumb: thumb };
       drawPending();
       if (inEl && !inEl.value) inEl.placeholder = '사진 질문 (안 써도 돼요)';
+      if (then) then();
     }).catch(function () {
       App.toast('사진을 읽지 못했어요. 다른 사진으로 해 주세요');
     });

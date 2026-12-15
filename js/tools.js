@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var App = window.App = window.App || {};
-  var VERSION = 'v5 2026-12-09';
+  var VERSION = 'v6 2026-12-15';
 
   var CSS = [
     '.fk-tools-wrap{display:flex;flex-direction:column;gap:14px;padding:12px 12px 120px}',
@@ -35,7 +35,30 @@
     '.fk-tools-em a.red{background:#c62828}',
     '.fk-tools-em a span{font-size:19px;font-weight:700;white-space:nowrap;margin-left:auto}', /* 번호는 한 줄로 */
     '.fk-tools-help{font-size:17px;background:#ffebee;border-radius:12px;padding:10px;margin-top:10px;line-height:1.5}',
-    '.fk-tools-ol{font-size:18px;line-height:1.55;padding-left:22px;margin:4px 0}'
+    '.fk-tools-ol{font-size:18px;line-height:1.55;padding-left:22px;margin:4px 0}',
+    /* v6: 항공편·숙소·온천 후보 */
+    '.fk-tools-fl{display:flex;flex-direction:column;gap:8px;margin-top:6px}',
+    '.fk-tools-fl div{background:#e3f2fd;border-radius:12px;padding:10px 12px;font-size:19px;font-weight:700;line-height:1.4;word-break:keep-all}',
+    '.fk-tools-fl small{display:block;font-size:16px;font-weight:600;color:#1565c0}',
+    '.fk-tools-how{font-size:18px;line-height:1.55;padding-left:22px;margin:8px 0 0}',
+    '.fk-tools-how li{margin:4px 0;word-break:keep-all}',
+    '.fk-on details{border:2px solid #d7dde8;border-radius:14px;margin-top:10px;background:#fff}',
+    '.fk-on summary{list-style:none;cursor:pointer;padding:12px;min-height:56px;display:flex;flex-direction:column;gap:2px}',
+    '.fk-on summary::-webkit-details-marker{display:none}',
+    '.fk-on-name{font-size:22px;font-weight:800}',
+    '.fk-on-name span{font-size:17px;font-weight:600;color:#555;margin-left:6px}',
+    '.fk-on-badge{display:inline-block;align-self:flex-start;background:#fff3e0;color:#a04a00;border-radius:8px;padding:1px 8px;font-size:16px;font-weight:700}',
+    '.fk-on-sum{font-size:18px;color:#333;line-height:1.45;word-break:keep-all}',
+    '.fk-on-open{font-size:16px;color:#1565c0;font-weight:700}',
+    '.fk-on details[open] .fk-on-open{display:none}',
+    '.fk-on-in{padding:0 12px 12px}',
+    '.fk-on-sub{font-size:19px;font-weight:800;margin:12px 0 4px;color:#1b2a4a}',
+    '.fk-on-way{border-top:1px dashed #c5cbd6;padding:8px 0;font-size:18px;line-height:1.5;word-break:keep-all}',
+    '.fk-on-way b{display:block;font-size:19px}',
+    '.fk-on-way i{font-style:normal;color:#c62828;font-weight:700}',
+    '.fk-on-fam{background:#e8f5e9;border-radius:10px;padding:8px 10px;font-size:18px;font-weight:700;margin-top:6px}',
+    '.fk-on-tips{font-size:18px;line-height:1.5;padding-left:22px;margin:4px 0}',
+    '.fk-on-src{font-size:15px;color:#666;margin-top:10px;line-height:1.5}'
   ].join('\n');
 
   function esc(s) {
@@ -118,8 +141,61 @@
       '<div class="fk-tools-row">' +
       (ht.phone ? '<a class="btn" href="' + esc(telHref(ht.phone)) + '">📞 호스트 전화</a>' : '') +
       '<button class="btn primary" type="button" data-go="' + i + '">🧭 길 안내</button></div>' +
+      (hasLoc(ht) ? '<div class="fk-tools-row"><a class="btn" target="_blank" rel="noopener" href="' + esc(gmDir(ht.lat + ',' + ht.lng)) + '">🗺️ 구글 지도로 길찾기</a></div>' : '') +
       (withTaxiBig ? '<div class="fk-tools-row"><button class="btn big" type="button" data-taxi="' + i + '">🚕 택시 기사에게 보여주기</button></div>' : '') +
+      '<div class="fk-tools-title" style="font-size:19px;margin-top:12px">🔑 체크인 방법</div><ol class="fk-tools-how">' +
+      '<li>체크인은 12/21 ' + esc(ht.checkin || '15:00') + '부터, 체크아웃은 12/24 ' + esc(ht.checkout || '10:00') + '까지예요.</li>' +
+      '<li>집 한 채를 통째로 쓰는 숙소라 프런트가 없어요. 들어가는 방법은 예약 사이트 메시지로 온 안내를 따라요.</li>' +
+      '<li>문 번호는 이 앱에 넣지 않았어요. 아빠 폰의 예약 메시지에서 봐요.</li>' +
+      '<li>일찍 도착하면 짐은 숙소에 물어본 답대로 맡기고, 안 되면 하카타역 짐 보관소·코인로커를 써요.</li>' +
+      '<li>길을 모르면 위 "택시 기사에게 보여주기"로 주소를 보여 줘요.</li></ol>' +
       '</div>';
+  }
+
+  /* 구글 지도 길찾기 주소: 지금 위치(없으면 구글이 알아서) → 목적지 */
+  function gmDir(dest, origin) {
+    return 'https://www.google.com/maps/dir/?api=1' + (origin ? '&origin=' + encodeURIComponent(origin) : '') +
+      '&destination=' + encodeURIComponent(dest) + '&travelmode=transit';
+  }
+  /* v6: 항공편 카드 (암호화 데이터의 flights) */
+  function flightCard() {
+    var fl = D().flights || [];
+    if (!fl.length) return '';
+    var h = '<div class="card"><div class="fk-tools-h">✈️ 비행기</div><div class="fk-tools-fl">';
+    fl.forEach(function (f, i) {
+      var md = String(f.date || '').slice(5).replace('-', '/');
+      h += '<div><small>' + (i === 0 ? '가는 날 ' : i === fl.length - 1 ? '오는 날 ' : '') + esc(md) + '</small>' + esc(f.text || '') + '</div>';
+    });
+    return h + '</div><div class="fk-tools-meta">출발 2시간 30분 전까지 공항에 가요. 시각은 항공권 기준이에요.</div></div>';
+  }
+  /* v6: 온천 당일치기 후보 (js/onsen.js, 공개 정보) */
+  function onsenCard() {
+    var o = window.FK_ONSEN;
+    if (!o || !Array.isArray(o.list) || !o.list.length) return '';
+    var h = '<div class="card fk-on" id="fk-onsen"><div class="fk-tools-h">♨️ 온천 당일치기 후보</div>' +
+      '<div class="fk-tools-meta">' + esc(o.note || '') + '</div>';
+    o.list.forEach(function (s) {
+      h += '<details><summary><div class="fk-on-name">' + esc(s.rank) + '. ' + esc(s.name) + '<span lang="ja">' + esc(s.nameJa) + '</span></div>' +
+        (s.badge ? '<div class="fk-on-badge">' + esc(s.badge) + '</div>' : '') +
+        '<div class="fk-on-sum">' + esc(s.sum || '') + '</div><div class="fk-on-open">▼ 눌러서 가는 법·요금 보기</div></summary><div class="fk-on-in">' +
+        '<div class="fk-on-sub">🚆 하카타역에서 가는 법</div>';
+      (s.ways || []).forEach(function (w) {
+        h += '<div class="fk-on-way"><b>' + esc(w.how) + '</b>⏱ ' + esc(w.time) + '<br>💴 ' + esc(w.fare) + '<br><i>예약</i> ' + esc(w.book) + '</div>';
+      });
+      if (s.family) h += '<div class="fk-on-fam">👨‍👩‍👧‍👦 ' + esc(s.family) + '</div>';
+      h += '<div class="fk-tools-row"><a class="btn primary" target="_blank" rel="noopener" href="' + esc(gmDir(s.mapQuery, '博多駅')) + '">🧭 하카타역에서 길찾기</a></div>' +
+        '<div class="fk-on-sub">♨️ 당일 입욕 되는 곳</div>';
+      (s.baths || []).forEach(function (b) {
+        h += '<div class="fk-on-way"><b>' + esc(b.name) + ' <span lang="ja" style="font-weight:600;color:#555">' + esc(b.nameJa) + '</span></b>' +
+          '💴 ' + esc(b.price) + '<br>🕒 ' + esc(b.hours) + '<br>쉬는 날: ' + esc(b.closed) + (b.memo ? '<br>' + esc(b.memo) : '') +
+          '<div class="fk-tools-row"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.mapQuery || b.nameJa) + '">📍 지도에서 보기</a></div></div>';
+      });
+      if ((s.tips || []).length) h += '<div class="fk-on-sub">💡 알아둘 것</div><ul class="fk-on-tips">' + s.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
+      h += '</div></details>';
+    });
+    if (o.pass) h += '<div class="fk-tools-note" style="margin-top:10px">🎫 ' + esc(o.pass) + '</div>';
+    h += '<div class="fk-on-src">확인한 날짜 ' + esc(o.checked || '') + ' · JR큐슈·니시테츠 버스·각 온천 공식 안내 기준. 시각·요금·쉬는 날은 바뀔 수 있으니 가기 전날 다시 확인해요.</div></div>';
+    return h;
   }
 
   /* ---------------- 일정 ---------------- */
@@ -133,7 +209,9 @@
       days.forEach(function (d, i) { if (d.date === t) idx = i; });
       planDay = idx;
     }
-    var h = '<div class="fk-tools-wrap">' + hotelCard(false);
+    var hasOnsen = !!(window.FK_ONSEN && window.FK_ONSEN.list);
+    var h = '<div class="fk-tools-wrap">' + flightCard() + hotelCard(true);
+    if (hasOnsen) h += '<button class="btn" type="button" id="fk-go-onsen">♨️ 온천 당일치기 후보 3곳 보기 (맨 아래)</button>';
     h += '<div class="fk-tools-days">';
     days.forEach(function (d, i) {
       h += '<button class="btn' + (i === planDay ? ' on' : '') + '" type="button" data-day="' + i + '">' + esc(d.label || d.date) + '</button>';
@@ -156,8 +234,11 @@
     } else {
       h += '<div class="muted">일정이 아직 없어요.</div>';
     }
+    h += onsenCard();
     h += '</div>';
     root.innerHTML = h;
+    var goOn = root.querySelector('#fk-go-onsen'), onEl = root.querySelector('#fk-onsen');
+    if (goOn && onEl) goOn.onclick = function () { onEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     root.querySelectorAll('[data-day]').forEach(function (b) {
       b.onclick = function () { planDay = +b.getAttribute('data-day'); renderPlan(); };
     });
