@@ -38,7 +38,7 @@
   function period() {
     var t = tokyoDate(nowMs());
     if (t.y !== 2026 || t.m !== 12) return 'closed';
-    if (t.d === 20) return 'test';
+    if (t.d === 19 || t.d === 20) return 'test';
     if (t.d >= 21 && t.d <= 24) return 'open';
     return 'closed';
   }
